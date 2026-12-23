@@ -3,91 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="PaperDNA 在本地解析英文医学摘要，识别结构化标签，保留段落原文，统计每段的词数与占比。用 20 词示例核对结果。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="粘贴英文医学摘要，生成按篇幅分段的 PaperDNA 色带。点击色块或用键盘选段，即可核对原始标签、正文、词数和占比。所有解析都在浏览器本地完成。">
   <title>PaperDNA · 看见摘要的结构</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
 </head>
-<body id="top">
+<body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
-    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/></symbol>
+    <symbol id="write" viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 4l3 3M9 12l9.5-9.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L12 15l-4 1z"/></symbol>
+    <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 19a1.5 1.5 0 0 0 1.5 2h13a1.5 1.5 0 0 0 1.5-2L14 9V3M7 14h10"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M8 6v12m8-12v12"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 1 1 9 0v3M12 14.5v2"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   </svg>
   <header>
     <nav class="wrap" aria-label="主导航">
-      <a href="#top" class="brand"><img src="mark.svg" alt="" width="37" height="37">PaperDNA</a>
-      <a href="#example">示例解读</a>
-      <a href="#run">本地运行</a>
-      <a class="github" href="https://github.com/Amanitaaa-ztx/PaperDNA" aria-label="GitHub 仓库">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+      <span class="brand"><img src="mark.svg" alt="" width="34" height="34">PaperDNA</span>
+      <button id="guide-open" type="button" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#book"/></svg>使用指南</button>
+      <a class="github" href="https://github.com/Amanitaaa-ztx/PaperDNA" aria-label="GitHub 仓库" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="currentColor">
           <path d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.66-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.6-1.22-1.6-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.68 2.58 1.2 3.21.92.1-.71.38-1.2.7-1.47-2.45-.28-5.02-1.23-5.02-5.44 0-1.2.43-2.19 1.14-2.96-.12-.28-.5-1.4.1-2.92 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.52 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.12 2.92a4.26 4.26 0 0 1 1.13 2.96c0 4.23-2.58 5.16-5.03 5.44.4.34.75 1.01.75 2.04v3c0 .29.2.64.76.52A11 11 0 0 0 12 1Z"/>
         </svg>
-        <span>GitHub</span>
-        <svg class="icon" aria-hidden="true"><use href="#external"/></svg>
+        <span>GitHub</span><svg class="icon" aria-hidden="true"><use href="#external"/></svg>
       </a>
     </nav>
   </header>
   <main class="wrap">
-    <section class="hero" aria-labelledby="headline">
-      <div class="intro">
-        <p class="eyebrow">M1 <span></span> 离线解析</p>
+    <section class="intro" aria-labelledby="headline">
+      <div>
         <h1 id="headline">看见摘要的<em>结构</em></h1>
-        <p class="lede">PaperDNA 在本地解析英文医学摘要，按标签划分段落，统计每段的词数和占比。</p>
-        <div class="actions">
-          <a class="primary" href="#run"><svg class="icon" aria-hidden="true"><use href="#terminal"/></svg>本地运行</a>
-          <a class="secondary" href="#example">查看示例<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
+        <p>粘贴英文医学摘要，点击色块或段号核对原文。</p>
+      </div>
+      <div class="art" aria-hidden="true"><img src="helix.svg" alt=""></div>
+    </section>
+
+    <noscript>请启用 JavaScript 后重新打开本页，解析将在当前浏览器内完成。</noscript>
+    <div class="workspace">
+      <form id="editor" class="card" autocomplete="off" aria-labelledby="editor-heading">
+        <div class="panel-head">
+          <h2 id="editor-heading"><svg class="icon" aria-hidden="true"><use href="#write"/></svg>输入摘要</h2>
+          <button id="example" type="button"><svg class="icon" aria-hidden="true"><use href="#flask"/></svg>使用示例</button>
         </div>
-      </div>
-      <div class="art" aria-hidden="true">
-        <img src="helix.svg" alt="" width="600" height="340">
-      </div>
-    </section>
-    <section id="example" aria-labelledby="example-title">
-      <div class="section-head">
-        <h2 id="example-title">示例解读</h2>
-        <a class="text-link" href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/examples/feedback.txt">查看原始文本<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
-      </div>
-      <div class="card">
-<!-- example:start -->
-<div class="sample-head">
-<h3 lang="en">Feedback in image reading</h3>
-<span class="fiction">虚构样例</span>
-<p><b>20</b> 词 <i></i> <b>4</b> 段</p>
-</div>
-<div class="strip" aria-hidden="true">
-<span style="left:0%;right:70%;background:#8455B5"></span>
-<span style="left:30%;right:40%;background:#D99728"></span>
-<span style="left:60%;right:20%;background:#19866F"></span>
-<span style="left:80%;right:0%;background:#CB565A"></span>
-</div>
-<table aria-label="各段原文、词数及占比">
-<thead><tr><th>段落</th><th>原文</th><th>词数</th><th>占比</th></tr></thead>
-<tbody>
-<tr style="--category:#8455B5"><th scope="row"><span class="number">01</span>目的<small lang="en">OBJECTIVE</small></th><td lang="en">We studied feedback during image reading.</td><td>6</td><td>30%</td></tr>
-<tr style="--category:#D99728"><th scope="row"><span class="number">02</span>方法<small lang="en">METHODS</small></th><td lang="en">Students received hints after each image.</td><td>6</td><td>30%</td></tr>
-<tr style="--category:#19866F"><th scope="row"><span class="number">03</span>结果<small lang="en">RESULTS</small></th><td lang="en">Students revisited more images.</td><td>4</td><td>20%</td></tr>
-<tr style="--category:#CB565A"><th scope="row"><span class="number">04</span>结论<small lang="en">CONCLUSIONS</small></th><td lang="en">Feedback may guide review.</td><td>4</td><td>20%</td></tr>
-</tbody></table>
-<!-- example:end -->
-      </div>
-      <p class="caption">色带按原文顺序排列，每段的长度表示词数占比。第 03 段记录了观察结果，第 04 段中的 <em lang="en">may</em> 则提示读者，这是一种可能的解释。</p>
-    </section>
-    <section id="run" aria-labelledby="run-title">
-      <div class="section-head">
-        <h2 id="run-title">本地运行</h2>
-        <a class="text-link" href="https://github.com/Amanitaaa-ztx/PaperDNA#readme">完整说明<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
-      </div>
-      <p>安装 Git 和 Python 3.11 或更高版本后，在终端运行以下命令。仓库下载完成后即可离线使用。</p>
-      <pre tabindex="0" aria-label="运行示例的终端命令"><code><span>git</span> clone https://github.com/Amanitaaa-ztx/PaperDNA.git
-<span>cd</span> PaperDNA
-<span>python</span> -m src examples/feedback.txt --title "Feedback in image reading"</code></pre>
-      <p>换成自己的 UTF-8 文本文件即可解析其他摘要。建议每段另起一行，例如 <code>METHODS: We compared two groups.</code>。没有可靠标签的文字会保留为「未分类」。加上 <code>--json</code> 可在终端查看含原文的完整结果。</p>
-    </section>
+        <label for="title">论文标题 <span>选填</span></label>
+        <input id="title" type="text" placeholder="留空显示「摘要 A」" spellcheck="false">
+        <label for="abstract">英文摘要</label>
+        <textarea id="abstract" spellcheck="false" autocapitalize="off" aria-describedby="hint input-error" placeholder="在这里粘贴英文摘要…&#10;&#10;OBJECTIVE: ...&#10;METHODS: ...&#10;RESULTS: ...&#10;CONCLUSIONS: ..."></textarea>
+        <p id="input-error" role="alert" hidden>请粘贴摘要正文，仅有标题或段落标签无法统计。</p>
+        <p id="hint">每段另起一行，例如 <span lang="en">METHODS: We compared two groups.</span></p>
+        <div class="actions">
+          <button id="clear" type="button">清空</button>
+          <button id="generate" type="submit" disabled>生成色带<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </div>
+        <p class="privacy"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>仅在本地浏览器解析，不上传摘要</p>
+      </form>
+
+      <section id="reader" class="card" aria-labelledby="reader-heading" tabindex="-1">
+        <div class="panel-head">
+          <h2 id="reader-heading"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg>摘要结构</h2>
+          <span id="demo-tag" hidden>虚构示例</span>
+          <p id="totals" hidden><b id="words"></b> 词 <i></i> <b id="count"></b> 段</p>
+        </div>
+        <p id="status" class="sr-only" role="status"></p>
+        <div id="empty">
+          <svg class="icon" aria-hidden="true"><use href="#chart"/></svg>
+          <h3 id="empty-title">等待输入</h3>
+          <p id="empty-text">粘贴一篇摘要，或使用虚构示例体验。</p>
+        </div>
+        <ul id="warnings" hidden></ul>
+        <div id="result" hidden>
+          <h3 id="paper-title" dir="auto"></h3>
+          <svg id="strip" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="色带按原文顺序排列，长度表示各段词数占比。可在下方表格选择段落。"></svg>
+          <div class="table-wrap">
+            <table aria-label="按段号选择原文">
+              <thead><tr><th scope="col">段落</th><th scope="col">原始标签</th><th scope="col">词数</th><th scope="col">占比</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <article id="detail" aria-label="选中段落原文">
+            <div aria-live="polite" aria-atomic="true">
+              <div class="detail-head">
+                <h4 id="section-title"></h4>
+                <span id="section-label"></span>
+                <span id="section-stats"></span>
+              </div>
+              <p id="body" lang="en" dir="auto"></p>
+              <p id="basis"></p>
+            </div>
+            <div class="pager">
+              <button type="button" id="previous" aria-label="上一段" title="上一段"><svg class="icon" aria-hidden="true"><use href="#next"/></svg></button>
+              <button type="button" id="following" aria-label="下一段" title="下一段"><svg class="icon" aria-hidden="true"><use href="#next"/></svg></button>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
   </main>
   <footer class="wrap">
-    <a href="#top" class="brand"><img src="mark.svg" alt="" width="27" height="27">PaperDNA</a>
-    <a href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/EXAMPLES.md">更多样例</a>
-    <a href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/SPEC.md">解析规则</a>
+    <p>色块长度表示词数占比，无法反映研究质量。</p>
+    <a href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/SPEC.md" target="_blank" rel="noopener noreferrer">解析规则<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
   </footer>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="panel-head">
+      <h2 id="guide-title"><svg class="icon" aria-hidden="true"><use href="#book"/></svg>使用指南</h2>
+      <button id="guide-close" type="button" aria-label="关闭指南" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <h3>1. 粘贴摘要</h3>
+    <p>标题单独填写。每段用英文标签开头，加半角或全角冒号。已知标签也可以单独占一行。没有标签的续行留在当前段。</p>
+    <p class="snippet" lang="en">METHODS: We compared two groups.</p>
+    <dl id="labels"></dl>
+    <h3>2. 生成色带</h3>
+    <p>按空白分词，标题和标签不计入词数。色带保留段落顺序，同类段落各自显示。未标注的正文和未知标签归为「未分类」，请对照原文核实。</p>
+    <h3>3. 核对原文</h3>
+    <p>点击色块或表格行选段。键盘用户可按 Tab 进入段落表格，用方向键切换。修改输入后，请重新生成色带。</p>
+    <p>解析只在当前浏览器内进行。页面不会保存摘要，刷新前请自行保留原文。</p>
+  </dialog>
 </body>
 </html>
