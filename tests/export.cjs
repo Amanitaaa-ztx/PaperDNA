@@ -47,7 +47,12 @@ async function checkExports(page) {
     [["RESULTS", 4000], ["METHODS", 1], ["METHODS", 1], ["RESULTS", 3], ["CONCLUSIONS", 7]]);
   long.sections[0].color = "url(https://invalid.example/fill)";
   long.mode = "paper";
-  const files = await page.evaluate(async ({source, before, after, long}) => {
+  const chinese = {...after, title: "中文稿件与排版".repeat(12), countUnit: "字"};
+  chinese.sections = chinese.sections.map(section => ({
+    ...section, basis: "heuristic", confidence: "高", text: "正文不公开", label: "原始标签不公开",
+    matches: ["匹配片段不公开"],
+  }));
+  const files = await page.evaluate(async ({source, before, after, long, chinese}) => {
     const url = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
     const {buildSVG, buildReport} = await import(url);
     URL.revokeObjectURL(url);
@@ -56,11 +61,15 @@ async function checkExports(page) {
       unusual: buildSVG({...long, title: "Control\x01char"}),
       report: buildReport(after, before), plain: buildReport(before),
       paragraph: buildReport({...long, mode: "paragraph"}),
+      zh: buildReport(chinese, {...before, countUnit: "字"}),
+      englishToChinese: buildReport(chinese, before),
+      chineseToEnglish: buildReport({...before, countUnit: "词"}, chinese),
+      zhImage: buildSVG(chinese), mixedImage: buildSVG(chinese, before),
     };
-  }, {source, before, after, long});
+  }, {source, before, after, long, chinese});
 
   for (const result of Object.values(files)) {
-    assert.doesNotMatch(result, /PRIVATE|undefined|NaN|invalid\.example|评分/);
+    assert.doesNotMatch(result, /PRIVATE|不公开|undefined|NaN|invalid\.example|评分/);
   }
   assert.match(files.report, /方法 +6 词 \/ 30% → 4 词 \/ 40%（\+10 个百分点）/);
   assert.match(files.report, /结论 +4 词 \/ 20% → 未标出/);
@@ -73,6 +82,22 @@ async function checkExports(page) {
   assert.match(files.paragraph, /方法 +2 词 .*第 02、03 句/);
   console.log("PASS text reports, target bounds, rule prompts and percentage-point changes");
 
+  assert.match(files.zh, /20 字 · 4 段 → 10 字 · 2 段（-10 字）/);
+  assert.match(files.zh, /方法 +6 字 \/ 30% → 4 字 \/ 40%（\+10 个百分点）/);
+  assert.match(files.zh, /01 +方法 +4 字 · 40% +自动识别 · 置信度高/);
+  assert.doesNotMatch(files.zh, /词|仅比较占比/);
+  assert.match(files.englishToChinese, /方法 +30% → 40%（\+10 个百分点）/);
+  assert.match(files.chineseToEnglish, /方法 +40% → 30%（-10 个百分点）/);
+  for (const report of [files.englishToChinese, files.chineseToEnglish]) {
+    assert.match(report, /计量单位不同，仅比较占比/);
+    assert.match(report, /方法 +4 字 +40%/);
+    assert.match(report, /方法 +6 词 +30%/);
+    assert.doesNotMatch(report, /[+-]\d+ [词字]|[词字] \/|[词字] · \d+ 段 →/);
+  }
+  assert.match(files.mixedImage, /计量单位不同，仅比较占比/);
+  assert.doesNotMatch(files.zhImage, /词|仅比较占比/);
+  console.log("PASS Chinese count units, mixed-unit comparisons and privacy of matched phrases");
+
   const checkImage = async (xml, versions) => {
     const parsed = await page.evaluate(xml => {
       const doc = new DOMParser().parseFromString(xml, "image/svg+xml");
@@ -84,6 +109,8 @@ async function checkExports(page) {
             Number(n.getAttribute("x")), Number(n.getAttribute("width")),
           ])),
         labels: [...doc.querySelectorAll(".legend")].map(group => group.textContent),
+        counts: [...doc.querySelectorAll('text[text-anchor="end"]')].map(node => node.textContent),
+        tooltips: [...doc.querySelectorAll(".strip")].map(group => group.textContent),
         unsafe: !!doc.querySelector("script, foreignObject, image, [href], [onload], .selection"),
       };
     }, xml);
@@ -94,19 +121,25 @@ async function checkExports(page) {
     assert.deepEqual(parsed.segments, versions.map(draft =>
       draft.sections.map(({shape}) => [shape.start, shape.end - shape.start])));
     for (const [i, draft] of versions.entries()) {
+      const unit = draft.countUnit ?? "词";
+      assert.ok(parsed.counts[i].startsWith(draft.word_count + " " + unit + " · "));
       for (const section of draft.sections) {
+        const metric = section.words + " " + unit + " · " + section.percentage;
         assert.ok(parsed.labels[i].includes(String(section.index).padStart(2, "0") + "  " + section.name));
-        assert.ok(parsed.labels[i].includes(section.words + " 词 · " + section.percentage));
+        assert.ok(parsed.labels[i].includes(metric));
+        assert.ok(parsed.tooltips[i].includes(metric));
       }
     }
   };
   await checkImage(files.single, [before]);
   await checkImage(files.pair, [before, after]);
+  await checkImage(files.zhImage, [chinese]);
+  await checkImage(files.mixedImage, [before, chinese]);
   await checkImage(files.long, [long]);
   await checkImage(files.unusual);
   console.log("PASS round-trip XML, special characters, repeated labels and exact segment boundaries");
 
-  for (const svg of [files.single, files.pair, files.long]) {
+  for (const svg of [files.single, files.pair, files.long, files.zhImage, files.mixedImage]) {
     await page.goto("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
     assert.ok(await page.evaluate(() => {
       const {width, height} = document.documentElement.viewBox.baseVal;

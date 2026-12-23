@@ -28,21 +28,23 @@ def run():
         import {readFileSync} from 'node:fs';
         const code = readFileSync('docs/review.js').toString('base64');
         const {summarize, review} = await import('data:text/javascript;base64,' + code);
-        const {mode, sections, categories, targets} = JSON.parse(readFileSync(0, 'utf8'));
+        const {mode, sections, categories, targets, countUnit} = JSON.parse(readFileSync(0, 'utf8'));
         sections.forEach(Object.freeze);
         Object.freeze(sections);
         const summary = summarize(sections);
-        const notes = review(mode, sections, categories, targets);
+        const notes = review(mode, sections, categories, targets, countUnit);
         process.stdout.write(JSON.stringify({summary, notes}));
     """
 
-    def evaluate(sections, mode="abstract", **targets):
+    def evaluate(sections, mode="abstract", count_unit=None, **targets):
         data = {
             "mode": mode,
             "sections": sections,
             "categories": {key: {"name": name} for key, name in NAMES.items()},
             "targets": targets,
         }
+        if count_unit is not None:
+            data["countUnit"] = count_unit
         completed = subprocess.run(
             [node, "--input-type=module", "-e", harness],
             cwd=ROOT, input=json.dumps(data), capture_output=True, encoding="utf-8", timeout=15,
@@ -123,6 +125,27 @@ def test_target_precision_applies_to_aggregate_before_display_rounding(run):
     assert high["indices"] == [2] and "高于" in high["title"] and "33.3%" in high["message"]
     assert absent["indices"] == [] and "未标出" in absent["message"]
     assert sum("目的" in n["message"] for n in notes) == 1
+
+
+@pytest.mark.parametrize(("mode", "role", "label"), [
+    ("abstract", "METHODS", "方法"),
+    ("paper", "METHODS", "方法"),
+    ("paragraph", "EVIDENCE", "证据"),
+])
+def test_target_feedback_uses_draft_unit_without_reading_prose(run, mode, role, label):
+    sections = units(role, "OTHER", role)
+    for section, size in zip(sections, [2, 9, 4]):
+        section.update(words=size, text="不公开的中文正文", label="自定义标签")
+    targets = {role: {"min": 45}}
+    summary, notes = run(sections, mode, count_unit="字", **targets)
+    assert summary[0]["share"] == 0.4
+    assert notes[0]["indices"] == [1, 3]
+    assert f"共 15 字，其中{label}占 6 字（40%）" in notes[0]["message"]
+    assert all("不公开" not in n["message"] and "自定义标签" not in n["message"] for n in notes)
+    default = run(sections, mode, **targets)
+    assert default == run(sections, mode, count_unit="词", **targets)
+    assert default[0] == summary
+    assert f"共 15 词，其中{label}占 6 词（40%）" in default[1][0]["message"]
 
 
 def test_target_limits_inclusive_and_invalid_ranges_ignored(run):

@@ -1,6 +1,7 @@
 import {modes} from "./modes.js";
 import {spans} from "./parser.js";
 import {analyze} from "./recognize.js";
+import {hasHan} from "./chinese.js";
 import {review, summarize} from "./review.js";
 import {buildSVG, buildReport} from "./export.js";
 
@@ -15,8 +16,17 @@ const warnings = byId("warnings");
 const percent = share => (share * 100).toFixed(1).replace(/\.0$/, "") + "%";
 const number = index => String(index).padStart(2, "0");
 const split = byId("split");
+const sampleLanguage = byId("sample-language");
 const sessions = new Map();
 let mode, profile, state;
+
+function samples() {
+  return sampleLanguage.value === "zh" ? profile.zh : profile;
+}
+
+function size(draft) {
+  return draft.word_count + " " + draft.countUnit;
+}
 
 function newSession() {
   return {text: "", title: "", source: "paste", split: "auto", overrides: new Map(),
@@ -105,6 +115,7 @@ function showBasis(section) {
   const manual = section.basis === "manual";
   const basis = byId("basis");
   const body = byId("body");
+  body.lang = hasHan(text) ? "zh-CN" : "en";
   const heading = element("div", "", "basis-head");
   basis.replaceChildren(heading);
   if (manual) heading.append(element("strong", "手动标注"), "原分类为" + profile.categories[original].name);
@@ -159,7 +170,7 @@ function select(index) {
   detail.style.setProperty("--category", section.color);
   byId("section-title").textContent = number(index) + " " + section.name;
   byId("section-label").textContent = section.label ?? "无标签";
-  byId("section-stats").textContent = section.words + " 词 · " + section.percentage;
+  byId("section-stats").textContent = section.words + " " + state.draft.countUnit + " · " + section.percentage;
   showBasis(section);
   byId("category").value = section.category;
   byId("confirm").hidden = section.basis !== "heuristic";
@@ -181,7 +192,7 @@ function reset(heading, message) {
   state.draft = null;
   for (const id of ["result", "totals", "demo-tag", "warnings", "audit"]) byId(id).hidden = true;
   for (const id of ["paper-title", "section-title", "section-label", "section-stats",
-    "body", "basis", "words", "count", "rows", "strip", "warnings", "summary",
+    "body", "basis", "words", "count-unit", "count", "rows", "strip", "warnings", "summary",
     "suggestions"]) byId(id).replaceChildren();
   byId("empty").hidden = false;
   byId("empty-title").textContent = heading;
@@ -196,7 +207,7 @@ function clearError() {
 }
 
 function generate(initial = false) {
-  const {text, title: paperTitle} = state.preview ? profile.unlabelled : state;
+  const {text, title: paperTitle} = state.preview ? samples().unlabelled : state;
   const paper = analyze(text, {mode, split: state.split, title: paperTitle,
     source: state.preview ? "sample_text" : state.source}, profile.categories);
   if (!paper.sections.length) {
@@ -233,7 +244,7 @@ function generate(initial = false) {
 
 function render() {
   const draft = state.draft;
-  const {sections, categories} = draft;
+  const {sections, categories, countUnit} = draft;
   for (const s of sections) {
     const {name, color} = categories[s.category];
     s.name = name;
@@ -241,13 +252,19 @@ function render() {
     s.basis = state.overrides.has(s.index) ? "manual" : s.originalBasis;
     const origin = s.basis === "heuristic" ? " · 自动识别，置信度" + s.confidence
       : s.basis === "manual" ? " · 手动标注" : "";
-    s.description = number(s.index) + " " + name + " · " + s.words + " 词 · " + s.percentage + origin;
+    s.description = number(s.index) + " " + name + " · " + s.words + " " + countUnit + " · " + s.percentage + origin;
   }
   draft.totals = summarize(sections).map(group => ({...group, name: categories[group.category].name}));
   draft.targets = state.targets;
-  draft.suggestions = review(mode, sections, categories, state.targets);
+  draft.suggestions = review(mode, sections, categories, state.targets, countUnit);
   byId("paper-title").textContent = draft.title;
+  byId("paper-title").lang = hasHan(draft.title) ? "zh-CN" : "en";
   byId("words").textContent = draft.word_count;
+  byId("count-unit").textContent = countUnit;
+  byId("measure").textContent = countUnit + "数";
+  byId("totals").title = countUnit === "字"
+    ? "汉字逐字计数，英文单词与数字各计一字，忽略标点和空白"
+    : "英文正文按空白分词";
   byId("count").textContent = sections.length;
   byId("demo-tag").hidden = draft.source !== "sample_text";
   byId("empty").hidden = true;
@@ -271,7 +288,7 @@ function render() {
   select(state.index);
   showBaseline();
   showReview();
-  byId("status").textContent = "共 " + draft.word_count + " 词，" + sections.length + " " + profile.unit +
+  byId("status").textContent = "共 " + size(draft) + "，" + sections.length + " " + profile.unit +
     "，" + draft.suggestions.length + " 条建议。";
 }
 
@@ -284,7 +301,7 @@ function annotate(category, revert = false) {
   render();
 }
 
-function loadExample(sample = profile.unlabelled) {
+function loadExample(sample = samples().unlabelled) {
   state.preview = false;
   state.source = "sample_text";
   input.value = state.text = sample.text;
@@ -303,15 +320,16 @@ function locate(index) {
 function showBaseline() {
   const saved = state.baseline;
   byId("saved").hidden = !saved;
-  byId("saved-name").textContent = saved ? "已暂存初稿 · " + saved.word_count + " 词，改稿后重新审核即可对比" : "";
+  byId("saved-name").textContent = saved ? "已暂存初稿 · " + size(saved) + "，改稿后重新审核即可对比" : "";
   byId("pin").hidden = !!saved;
   byId("comparison").hidden = !saved;
   if (!saved || !state.draft) {
     for (const id of ["before", "after", "before-strip", "after-strip"]) byId(id).replaceChildren();
     return;
   }
-  byId("before").textContent = "初稿 · " + saved.word_count + " 词 · " + saved.title;
-  byId("after").textContent = "当前稿 · " + state.draft.word_count + " 词 · " + state.draft.title;
+  byId("before").textContent = "初稿 · " + size(saved) + " · " + saved.title;
+  byId("after").textContent = "当前稿 · " + size(state.draft) + " · " + state.draft.title;
+  byId("unit-change").hidden = saved.countUnit === state.draft.countUnit;
   drawStrip(byId("before-strip"), saved);
   drawStrip(byId("after-strip"), state.draft);
 }
@@ -350,7 +368,7 @@ function showReview() {
   };
   summary.classList.toggle("paired", !!baseline);
   if (baseline) line("类别", "初稿", "当前稿", "变化（百分点）");
-  else line("类别", "词数", "占比", "自定目标");
+  else line("类别", state.draft.countUnit + "数", "占比", "自定目标");
   const base = baseline?.totals ?? [];
   for (const [key, category] of Object.entries(categories)) {
     const a = base.find(g => g.category === key);
@@ -430,7 +448,7 @@ function switchMode(next) {
   input.value = state.text;
   title.placeholder = "留空显示「" + profile.name + " A」";
   input.placeholder = profile.placeholder;
-  byId("input-label").textContent = "英文" + profile.name;
+  byId("input-label").textContent = profile.name + "正文";
   byId("row-kind").textContent = profile.heading;
   byId("unit").textContent = profile.unit;
   split.replaceChildren(new Option(profile.auto, "auto"));
@@ -450,8 +468,8 @@ function switchMode(next) {
     }
   }
   clearError();
-  if (state.draft) render();
-  else if (state.preview) generate(true);
+  if (state.preview) generate(true);
+  else if (state.draft) render();
   else reset("等待审核", "输入正文后点击「审核结构」。");
 }
 
@@ -481,7 +499,7 @@ editor.addEventListener("submit", event => {
   generate();
 });
 editor.addEventListener("input", event => {
-  if (event.target === split) return;
+  if (event.target === split || event.target === sampleLanguage) return;
   state.preview = false;
   state.source = "paste";
   state.title = title.value;
@@ -512,8 +530,11 @@ function useSample(sample) {
   loadExample(sample);
   generate();
 }
-byId("example").addEventListener("click", () => useSample(profile.sample));
-byId("smart-example").addEventListener("click", () => useSample(profile.unlabelled));
+sampleLanguage.addEventListener("change", () => {
+  if (state.preview) generate(true);
+});
+byId("example").addEventListener("click", () => useSample(samples().sample));
+byId("smart-example").addEventListener("click", () => useSample(samples().unlabelled));
 
 rows.addEventListener("change", event => select(Number(event.target.value)));
 rows.addEventListener("click", event => {
@@ -535,9 +556,9 @@ byId("suggestions").addEventListener("click", event => {
 });
 byId("pin").addEventListener("click", () => {
   if (state.preview) loadExample();
-  const {title, word_count, totals, sections, categories} = state.draft;
+  const {title, word_count, countUnit, totals, sections, categories} = state.draft;
   // Keep only statistics and the title for comparison, never a copy of the old body.
-  state.baseline = {mode, title, word_count, totals, categories,
+  state.baseline = {mode, title, word_count, countUnit, totals, categories,
     sections: sections.map(({index, shape, words, name, color, category, percentage, description, basis, confidence}) =>
       ({index, shape, words, name, color, category, percentage, description, basis, confidence}))};
   showBaseline();

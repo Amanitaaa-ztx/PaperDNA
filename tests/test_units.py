@@ -27,8 +27,7 @@ def parse():
         pytest.skip("需要 Node.js 测试全文和段落分区")
     harness = """
         import {readFileSync} from 'node:fs';
-        const code = readFileSync('docs/units.js').toString('base64');
-        const {parseUnits} = await import('data:text/javascript;base64,' + code);
+        import {parseUnits} from './docs/units.js';
         const {text, options, categories} = JSON.parse(readFileSync(0, 'utf8'));
         process.stdout.write(JSON.stringify(parseUnits(text, options, categories)));
     """

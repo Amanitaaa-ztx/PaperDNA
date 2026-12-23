@@ -1,5 +1,7 @@
 import {parseText} from "./parser.js";
 import {parseUnits, sentenceUnits} from "./units.js";
+import {hasHan, measureDraft} from "./chinese.js";
+import {zhRules} from "./zh-rules.js";
 
 // Each rule contributes at most once per unit. Keep the matched text and its
 // offsets in the reader only. The numbers rank cues, not estimated probabilities.
@@ -92,17 +94,21 @@ function positionCue(category, index, count) {
   return "";
 }
 
-// Line wraps and repeated spaces should not break a phrase. Track collapsed
-// whitespace so the explanation can highlight the exact original substring.
+// Join soft-wrapped Han characters, but preserve word boundaries in English.
+// Start and end offsets on either side of a deleted gap differ.
 function matchingText(text) {
   const gaps = [];
   const prose = text.replace(/\s+/gu, (run, start) => {
+    if (hasHan(text[start - 1]) && hasHan(text[start + run.length])) {
+      gaps.push({start, extra: run.length, removed: true});
+      return "";
+    }
     if (run.length > 1) gaps.push({start, extra: run.length - 1});
     return " ";
   });
-  function offset(index) {
-    for (const {start, extra} of gaps) {
-      if (index <= start) break;
+  function offset(index, end = false) {
+    for (const {start, extra, removed} of gaps) {
+      if (index < start || (index === start && (end || !removed))) break;
       index += extra;
     }
     return index;
@@ -112,16 +118,21 @@ function matchingText(text) {
 
 function recognize({text, index}, mode, count) {
   const {prose, offset} = matchingText(text);
+  const chinese = hasHan(text);
   const candidates = [];
   for (const [category, patterns] of Object.entries(rules[mode])) {
     const signals = [];
     let score = 0;
-    for (const [points, pattern, reason] of patterns) {
+    const active = chinese ? [...zhRules[mode][category], ...patterns] : patterns;
+    for (const [points, pattern, reason] of active) {
       if (pattern === citation && !/[a-z]{2}/i.test(prose)) continue;
       const match = pattern.exec(prose);
       if (!match) continue;
+      if (chinese && pattern === citation && match[0].startsWith("[")) continue;
+      if (chinese && /^p\s*[<≤]/i.test(match[0]) &&
+          /^\s*(?:为|作为|视为|判定为|表示)/.test(prose.slice(match.index + match[0].length))) continue;
       const at = offset(match.index);
-      const end = offset(match.index + match[0].trimEnd().length);
+      const end = offset(match.index + match[0].trimEnd().length, true);
       signals.push({reason, quote: text.slice(at, end), at, points});
       score += points;
     }
@@ -147,25 +158,23 @@ function recognize({text, index}, mode, count) {
 
 /** Keep CLI-compatible parsing separate from the web reader's inference. */
 export function analyze(text, {mode, split = "auto", title, source}, categories) {
-  let paper;
-  if (mode === "abstract" && (split === "auto" || split === "labels")) {
-    paper = parseText(text, {title, source, ranges: true, warnUnassigned: split === "labels"}, categories);
-    if (split === "labels") return paper;
+  const byLabel = mode === "abstract" && (split === "auto" || split === "labels");
+  const paper = byLabel && !hasHan(text)
+    ? parseText(text, {title, source, ranges: true, warnUnassigned: split === "labels"}, categories)
+    : parseUnits(text, {mode, split, source, title}, categories);
+  if (byLabel && split === "auto") {
     // Only the unheaded prefix (possibly the entire abstract) needs sentence
     // boundaries. Explicit sections include continuation lines, as in the CLI.
     paper.sections = paper.sections.flatMap(section => section.label ? section :
       Array.from(sentenceUnits(text, section), part => ({...section, ...part})));
-    paper.word_count = paper.sections.reduce((sum, section) => sum + section.words, 0);
-  } else {
-    paper = parseUnits(text, {
-      mode: split === "sentences" ? "paragraph" : mode, split, source,
-      title: mode === "abstract" ? title?.trim() || "摘要 A" : title,
-    }, categories);
   }
 
+  measureDraft(paper);
   for (const [i, section] of paper.sections.entries()) {
     section.index = i + 1;
-    if (section.label === null) Object.assign(section, recognize(section, mode, paper.sections.length));
+    if (split !== "labels" && section.label === null) {
+      Object.assign(section, recognize(section, mode, paper.sections.length));
+    }
   }
   return paper;
 }

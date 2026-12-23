@@ -58,7 +58,8 @@ h2 .icon { color: var(--green); width: 22px; height: 22px }
 #modes button { padding: 7px 0; border-radius: 6px; color: var(--muted); font-size: 14px }
 #modes button[aria-pressed=true] { background: white; color: var(--green); font-weight: 600; box-shadow: 0 1px 4px #183e3326 }
 #editor .panel-head { flex-wrap: wrap }
-.samples { display: flex; margin-left: auto; gap: 5px; font-size: 14px; color: var(--green) }
+.samples { display: flex; align-items: center; margin-left: auto; gap: 5px; font-size: 14px; color: var(--green) }
+#sample-language { font-size: inherit; border-color: var(--line); color: var(--muted); padding: 4px }
 .samples button { padding: 5px 9px; border-radius: 7px; font-weight: 500; gap: 4px }
 #smart-example { background: #edf6f2 }
 .samples button:hover, #smart-example:hover { background: #dfeee7 }
@@ -89,6 +90,7 @@ textarea { line-height: 1.75; min-height: 216px; flex-grow: 1; resize: vertical;
 #totals b { font-size: 21px; font-weight: 600; color: var(--ink); line-height: 1 }
 #totals i { height: 15px; width: 1px; background: #d0dbd7; margin-inline: 9px }
 #paper-title { margin: 18px 0 14px; font: 600 24px/1.3 Georgia, "Times New Roman", serif; letter-spacing: -.02em; overflow-wrap: anywhere }
+#paper-title:lang(zh) { font: 600 21px/1.45 "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: normal }
 #strip { display: block; width: 100%; height: 44px; color: var(--ink); border-radius: 6px 6px 0 0; overflow: hidden }
 #strip .segment { cursor: pointer }
 #strip .segment:hover { filter: brightness(1.08) }
@@ -116,6 +118,7 @@ tbody label { display: inline-flex; align-items: center; gap: 11px; cursor: poin
 #section-title::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--category) }
 #section-stats { font-size: 14px; color: var(--muted); margin-left: auto }
 #body { font: 20px/1.52 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; white-space: pre-wrap; margin: 9px 0; color: #152e29; max-height: 245px; overflow: auto }
+#body:lang(zh) { font: 18px/1.75 "PingFang SC", "Microsoft YaHei", sans-serif }
 #basis { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
 .source { font-size: 13px; color: var(--muted) }
 .basis-head { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px }
@@ -190,10 +193,16 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   tbody label { gap: 8px }
   tr > :nth-last-child(-n+2) { width: 17% }
 }
-@media (min-width: 861px) and (max-width: 980px) {
+@media (min-width: 861px) and (max-width: 1140px) {
   .samples { gap: 2px; font-size: 13px }
   .samples button { padding-inline: 5px }
   .samples .icon { display: none }
+}
+@media (min-width: 861px) and (max-width: 950px), (max-width: 360px) {
+  #editor .panel-head { gap: 5px }
+  #editor-heading .icon { display: none }
+  #editor-heading { font-size: 16px }
+  #sample-language { padding-inline: 0 }
 }
 @media (max-width: 860px) {
   .wrap { width: min(92%, 650px) }
@@ -231,6 +240,7 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   .samples .icon { display: none }
   #hint { font-size: 12px }
   #paper-title { font-size: 21px; margin-top: 12px }
+  #paper-title:lang(zh) { font-size: 19px }
   #demo-tag { padding-inline: 5px; font-size: 11px }
   #totals { font-size: 13px; gap: 3px }
   #totals i { margin-inline: 5px }
@@ -250,6 +260,7 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   #section-stats { font-size: 13px }
   .detail-head { gap: 7px }
   #body { font-size: 18px }
+  #body:lang(zh) { font-size: 17px }
   #basis { font-size: 12px }
   .pager { right: 12px }
   .tools { font-size: 13px; gap: 12px }

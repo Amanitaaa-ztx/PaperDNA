@@ -1,4 +1,4 @@
-// Read only the current annotations, word counts and positions, never the prose.
+// Read only the current annotations, counts and positions, never the prose.
 export function summarize(sections) {
   const groups = new Map();
   let total = 0;
@@ -53,7 +53,7 @@ function validBound(value) {
 }
 
 /** Return at most one prompt per structural rule, plus each unmet personal target. */
-export function review(mode, sections, categories, targets = {}) {
+export function review(mode, sections, categories, targets = {}, countUnit = "词") {
   const groups = summarize(sections);
   if (!groups.length) return [];
   const rule = rules[mode];
@@ -93,7 +93,7 @@ export function review(mode, sections, categories, targets = {}) {
     if (!group) missingTargets.add(key);
     const measured = Number(actual.toFixed(1));
     const rounded = measured === (low ? min : max) ? "，按未四舍五入的比例核对" : "";
-    const fact = group ? `共 ${total} 词，其中${name(key)}占 ${group.words} 词（${measured}%${rounded}）`
+    const fact = group ? `共 ${total} ${countUnit}，其中${name(key)}占 ${group.words} ${countUnit}（${measured}%${rounded}）`
       : `未标出「${name(key)}」，当前按 0% 计算`;
     const limit = low ? `下限为 ${min}%` : `上限为 ${max}%`;
     const prompt = low ? "请先核对分类和要点是否完整。" : "可核对是否有重复表述。";

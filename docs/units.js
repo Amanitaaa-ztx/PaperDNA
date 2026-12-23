@@ -1,3 +1,5 @@
+import {extraHeading, hasHan, labelledLines} from "./chinese.js";
+
 // Keep offsets in the original string, including CRLF and surrogate pairs.
 // These are the units used by textarea.setSelectionRange().
 const space = /[\p{White_Space}\x1c-\x1f]/u;
@@ -31,33 +33,37 @@ function heading(line, labels, paper, standalone) {
   let label = (colon < 0 ? line : line.slice(0, colon)).trim();
   const markdown = paper && /^#{1,6}\s+/.test(label);
   if (markdown) label = label.replace(/^#{1,6}\s+/, "").replace(/\s+#+$/, "");
-  const numbering = paper && /^\d+(?:\.\d+)*[.)、]?\s+/.exec(label);
+  const numbering = paper && /^(?:第[一二三四五六七八九十百零〇\d]+[章节篇]|[一二三四五六七八九十百]+[、.．]|[（(][一二三四五六七八九十百\d]+[）)]|\d+(?:[.．]\d+)*[.)．、]?(?=\s|\p{Script=Han}))\s*/u.exec(label);
   if (numbering) label = label.slice(numbering[0].length);
   if (!label) return null;
 
-  const category = labels.get(key(label));
+  const normalized = hasHan(label) ? label.replace(/\s+/g, "") : key(label);
+  const category = labels.get(normalized);
   // Only treat unknowns as headings with explicit cues. A normal sentence
   // mentioning a known label, or a numbered sentence ending in ".", is prose.
   const uppercase = /^[A-Z]+(?:\s+[A-Z]+){0,4}$/.test(label);
-  const numberedTitle = numbering && /^[A-Z][\w-]*(?:\s+[\w-]+){0,6}$/.test(label);
-  if (!category && !markdown && !numberedTitle && !uppercase) return null;
+  const numberedTitle = numbering && (/^[A-Z][\w-]*(?:\s+[\w-]+){0,6}$/.test(label) ||
+    (hasHan(label) && !/^\d+$/.test(numbering[0].trim()) && /^[\p{L}\d\s、-]{1,24}$/u.test(label)));
+  if (!category && !markdown && !numberedTitle && !uppercase && !extraHeading.test(normalized)) return null;
   return {label, category, prefix: colon < 0 ? line.length : colon + 1};
 }
 
-function* blocks(text, labels, mode, manual) {
+function* blocks(text, labels, mode, split) {
+  const manual = split === "lines";
   const paper = mode === "paper";
+  const grouped = !manual && (paper || (mode === "abstract" && split !== "sentences"));
   let pending = null;
-  for (const {start, end} of lines(text)) {
+  for (const {start, end, head: inline} of labelledLines(text, lines(text), labels, mode, manual)) {
     if (start === end) {
       // A chapter may span several paragraphs. Unheaded prose is instead
       // grouped by blank lines so it remains available for manual review.
-      if (pending && !pending.label) {
+      if ((!grouped || paper) && pending && !pending.label) {
         yield pending;
         pending = null;
       }
       continue;
     }
-    const head = heading(text.slice(start, end), labels, paper, paper && !manual);
+    const head = inline ?? heading(text.slice(start, end), labels, paper, grouped);
     if (head || manual) {
       if (pending) yield pending;
       const block = {
@@ -65,7 +71,7 @@ function* blocks(text, labels, mode, manual) {
         label: head?.label ?? null, category: head?.category,
       };
       // An explicit sentence label applies to this line only.
-      if (manual || !paper) {
+      if (!grouped) {
         yield block;
         pending = null;
       } else {
@@ -120,13 +126,13 @@ export function parseUnits(text, {mode, title = "", source = "paste", split = "a
   const sections = [], warnings = [];
   let word_count = 0;
   const manual = split === "lines";
-  for (const block of blocks(text, labels, mode, manual)) {
+  for (const block of blocks(text, labels, mode, split)) {
     const {start, end} = trimRange(text, block.start, block.end);
     if (start === end) {
       warnings.push("「" + block.label + "」没有正文，已跳过。");
       continue;
     }
-    const parts = mode === "paragraph" && !manual
+    const parts = (mode === "paragraph" && !manual) || split === "sentences"
       ? sentenceUnits(text, {start, end}) : [unit(text, {start, end})];
     for (const part of parts) {
       word_count += part.words;

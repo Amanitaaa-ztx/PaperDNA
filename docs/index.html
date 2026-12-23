@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="在浏览器本地审核英文论文的摘要、全文章节和段落内部结构。根据语言特征自动识别写作功能，查看色带、判断依据和置信度，手动校正分类。">
+  <meta name="description" content="在浏览器本地审核中英文论文的摘要、全文章节和段落内部结构。自动识别写作功能，查看色带、判断依据和置信度，手动校正分类。">
   <title>PaperDNA · 论文结构审核</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -41,7 +41,7 @@
     <section class="intro" aria-labelledby="headline">
       <div>
         <h1 id="headline">论文<em>结构审核</em></h1>
-        <p>粘贴英文稿件，自动识别写作功能，查看篇幅分配与修改建议。</p>
+        <p>粘贴中文或英文稿件，自动识别写作功能，查看篇幅分配与修改建议。</p>
       </div>
       <div class="art" aria-hidden="true"><img src="helix.svg" alt=""></div>
     </section>
@@ -51,7 +51,11 @@
       <form id="editor" class="card" autocomplete="off" aria-labelledby="editor-heading">
         <div class="panel-head">
           <h2 id="editor-heading"><svg class="icon" aria-hidden="true"><use href="#write"/></svg>输入文稿</h2>
-          <div class="samples">
+          <div class="samples" role="group" aria-label="载入示例">
+            <select id="sample-language" aria-label="示例语言" title="只切换示例语言，你的稿件会自动识别">
+              <option value="zh">中文</option>
+              <option value="en">英文</option>
+            </select>
             <button id="smart-example" type="button"><svg class="icon" aria-hidden="true"><use href="#flask"/></svg>无标签示例</button>
             <button id="example" type="button">标签示例</button>
           </div>
@@ -64,10 +68,10 @@
         <label for="title">论文标题 <span>选填</span></label>
         <input id="title" type="text" placeholder="留空显示「摘要 A」" spellcheck="false">
         <div class="input-head">
-          <label for="abstract" id="input-label">英文摘要</label>
+          <label for="abstract" id="input-label">摘要正文</label>
           <select id="split" aria-label="分区方式"></select>
         </div>
-        <textarea id="abstract" spellcheck="false" autocapitalize="off" aria-describedby="hint input-error" placeholder="在这里粘贴英文摘要…&#10;&#10;OBJECTIVE: ...&#10;METHODS: ...&#10;RESULTS: ...&#10;CONCLUSIONS: ..."></textarea>
+        <textarea id="abstract" spellcheck="false" autocapitalize="off" aria-describedby="hint input-error" placeholder="粘贴中文或英文摘要…"></textarea>
         <p id="input-error" role="alert" hidden>请粘贴正文，仅有标题或标签无法统计。</p>
         <p id="hint"></p>
         <div id="saved" hidden><span id="saved-name"></span><button id="forget" type="button">移除初稿</button></div>
@@ -82,21 +86,21 @@
         <div class="panel-head">
           <h2 id="reader-heading"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg>结构分布</h2>
           <span id="demo-tag" hidden>虚构示例</span>
-          <p id="totals" hidden><b id="words"></b> 词 <i></i> <b id="count"></b> <span id="unit"></span></p>
+          <p id="totals" hidden><b id="words"></b> <span id="count-unit"></span> <i></i> <b id="count"></b> <span id="unit"></span></p>
         </div>
         <p id="status" class="sr-only" role="status"></p>
         <div id="empty">
           <svg class="icon" aria-hidden="true"><use href="#chart"/></svg>
           <h3 id="empty-title">等待输入</h3>
-          <p id="empty-text">粘贴英文稿件，或使用虚构示例体验。</p>
+          <p id="empty-text">粘贴中文或英文稿件，或使用虚构示例体验。</p>
         </div>
         <ul id="warnings" hidden></ul>
         <div id="result" hidden>
           <h3 id="paper-title" dir="auto"></h3>
-          <svg id="strip" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="色带按原文顺序排列，长度表示各段词数占比。可在下方表格选择段落。"></svg>
+          <svg id="strip" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="色带按原文顺序排列，长度表示各段篇幅占比。可在下方表格选择段落。"></svg>
           <div class="table-wrap">
             <table aria-label="按段号选择原文">
-              <thead><tr><th scope="col" id="row-kind">段落</th><th scope="col">来源与置信度</th><th scope="col">词数</th><th scope="col">占比</th></tr></thead>
+              <thead><tr><th scope="col" id="row-kind">段落</th><th scope="col">来源与置信度</th><th scope="col" id="measure">字数</th><th scope="col">占比</th></tr></thead>
               <tbody id="rows"></tbody>
             </table>
           </div>
@@ -107,7 +111,7 @@
                 <span id="section-label"></span>
                 <span id="section-stats"></span>
               </div>
-              <p id="body" lang="en" dir="auto"></p>
+              <p id="body" dir="auto"></p>
               <div id="basis"></div>
             </div>
             <div class="annotation">
@@ -142,6 +146,7 @@
           <div id="comparison" hidden>
             <p id="before"></p><svg id="before-strip" viewBox="0 0 1000 37" preserveAspectRatio="none" aria-hidden="true"></svg>
             <p id="after"></p><svg id="after-strip" viewBox="0 0 1000 37" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <p id="unit-change" hidden>两稿计量单位不同，仅比较各类的篇幅占比。</p>
           </div>
           <div id="summary"></div>
         </div>
@@ -149,7 +154,7 @@
     </section>
   </main>
   <footer class="wrap">
-    <p>色块长度表示词数占比，无法反映研究质量。</p>
+    <p>色块长度表示篇幅占比，无法反映研究质量。</p>
     <a href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/SPEC.md" target="_blank" rel="noopener noreferrer">解析规则<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
   </footer>
 
@@ -159,12 +164,14 @@
       <button id="guide-close" type="button" aria-label="关闭指南" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
     </div>
     <h3>1. 选择审核层级</h3>
-    <p>粘贴英文稿件，或点击「无标签示例」试用。摘要优先按行首标签分段，未标注的开头或整篇无标签摘要按句切分。全文按章节标题分区，无标题时按空行分区。段落按句切分。分区不准时，可手动换行并选择「逐行分区」。</p>
-    <p>英文标签后可加半角或全角冒号。当前层级可识别以下标签。</p>
+    <p>粘贴简体中文、英文或中英混排的文稿。网页自动识别正文语言。输入区右上角的语言选项只控制示例，点击「无标签示例」或「标签示例」即可载入。</p>
+    <p>摘要优先按标签分段，首个标签之前的文字或整篇无标签摘要按句切分。全文按章节标题分区，无标题时按空行分区。段落按句切分。分区不准时，可手动换行并选择「逐行分区」。</p>
+    <p>标签后可加中英文冒号。摘要支持「【目的】…【方法】…」连写，章节标题可写作「第一章 绪论」「二、研究方法」等。当前层级可识别以下标签。</p>
     <dl id="labels"></dl>
     <h3>2. 查看色带与识别依据</h3>
-    <p>点击「审核结构」。色块长度代表词数占比，标题和标签不计入。点击色块、表格行，或按 Tab 进入表格后用方向键切换。选中后可查看命中的词句、引用、统计表达等线索。</p>
-    <p>无标签内容由本地英文规则识别。高、中、低表示规则支持程度，位置仅作辅助。一个句子可能承担多种功能，请优先核对低置信度的结果。无法识别的标签、线索不足或冲突时显示灰色的「未分类」。摘要选择「按标签分段」可关闭语言推断。</p>
+    <p>点击「审核结构」。色块长度代表篇幅占比，标题和标签不计入。正文含汉字时，每个汉字计 1 字，英文单词和数字如 AI、12.5% 各计 1 字，忽略标点和空白。纯英文按空白分词。</p>
+    <p>点击色块、表格行，或按 Tab 进入表格后用方向键切换。选中后可查看命中的词句、引用、统计表达等线索。</p>
+    <p>高、中、低表示本地规则的支持程度，位置仅作辅助。一个句子可能承担多种功能，请优先核对低置信度的结果。无法识别的标签、线索不足或冲突时显示灰色的「未分类」。摘要选择「按标签分段」可关闭语言推断。</p>
     <h3>3. 确认或修改分类</h3>
     <p>「确认」接受自动结果。「标注为」可修改任意分类，色带与建议同步更新。「还原」恢复最初的识别结果。切换分区方式会清除当前手动标注。</p>
     <h3>4. 核对建议，比较修改</h3>
@@ -174,7 +181,7 @@
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="target-form" autocomplete="off">
       <div class="panel-head"><h2 id="settings-title">篇幅目标</h2><button type="button" data-close aria-label="关闭篇幅目标"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
-      <p>按本次写作要求设置百分比，留空表示不限。每类按合计词数计算。</p>
+      <p>按本次写作要求设置百分比，留空表示不限。每类按合计篇幅计算。</p>
       <div id="ranges"></div>
       <p id="target-error" role="alert" hidden></p>
       <div class="actions"><button type="button" id="unset">全部清除</button><button type="submit">应用目标</button></div>

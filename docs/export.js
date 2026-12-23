@@ -4,9 +4,12 @@ const units = {abstract: "段", paper: "部分", paragraph: "句"};
 const number = index => String(index).padStart(2, "0");
 const decimal = n => n.toFixed(1).replace(/\.0$/, "");
 const percent = share => decimal(share * 100) + "%";
-const count = draft => draft.word_count + " 词 · " + draft.sections.length + " " + units[draft.mode];
+const unit = draft => draft.countUnit === "字" ? "字" : "词";
+const measure = (draft, amount) => amount + " " + unit(draft);
+const count = draft => measure(draft, draft.word_count) + " · " + draft.sections.length + " " + units[draft.mode];
 const positions = (indices, mode) => indices?.length ? "第 " + indices.map(number).join("、") + " " + units[mode] : "";
-const metric = section => section.words + " 词 · " + section.percentage;
+const metric = (draft, section) => measure(draft, section.words) + " · " + section.percentage;
+const mixedNotice = "初稿和当前稿的计量单位不同，仅比较占比。";
 
 function targetRange({min, max}) {
   if (min == null && max == null) return "";
@@ -22,7 +25,7 @@ function breakdown(draft, label) {
   ];
   for (const total of draft.totals) {
     if (total.words) lines.push([
-      total.name ?? draft.categories[total.category].name, total.words + " 词",
+      total.name ?? draft.categories[total.category].name, measure(draft, total.words),
       percent(total.share), positions(total.indices, draft.mode),
     ].join("  "));
   }
@@ -30,7 +33,7 @@ function breakdown(draft, label) {
   for (const section of draft.sections) {
     const source = {Label: "原始标签", manual: "手动标注", unassigned: "未分类",
       heuristic: "自动识别 · 置信度" + section.confidence}[section.basis];
-    lines.push(number(section.index) + "  " + section.name + "  " + metric(section) + (source ? "  " + source : ""));
+    lines.push(number(section.index) + "  " + section.name + "  " + metric(draft, section) + (source ? "  " + source : ""));
   }
   return lines;
 }
@@ -39,10 +42,16 @@ function comparison(current, baseline) {
   const before = new Map(baseline.totals.map(t => [t.category, t]));
   const after = new Map(current.totals.map(t => [t.category, t]));
   const sign = n => (n > 0 ? "+" : "") + n;
-  const value = t => t?.words ? t.words + " 词 / " + percent(t.share) : "未标出";
+  const comparable = unit(current) === unit(baseline);
+  const value = t => {
+    if (!t?.words) return "未标出";
+    return comparable ? measure(current, t.words) + " / " + percent(t.share) : percent(t.share);
+  };
   const lines = [
     "修改前后对比（初稿 → 当前稿）",
-    count(baseline) + " → " + count(current) + "（" + sign(current.word_count - baseline.word_count) + " 词）",
+    comparable
+      ? count(baseline) + " → " + count(current) + "（" + measure(current, sign(current.word_count - baseline.word_count)) + "）"
+      : mixedNotice,
   ];
   for (const key of new Set([...before.keys(), ...after.keys()])) {
     const a = before.get(key), b = after.get(key);
@@ -70,7 +79,11 @@ export function buildReport(current, baseline = null) {
     lines.push("• " + suggestion.title + (where ? "（" + where + "）" : ""), "  " + suggestion.message);
   }
   if (baseline) lines.push("", ...comparison(current, baseline), "", ...breakdown(baseline, "初稿"));
-  lines.push("", "本报告依据当前分类、词数和篇幅规则生成，仅供核对写作结构。置信度表示语言规则的支持程度，不代表正确概率。");
+  lines.push("");
+  if (unit(current) === "字" || (baseline && unit(baseline) === "字")) {
+    lines.push("中文稿每个汉字计 1 字，连续的英文或数字按 1 字计，空白和标点不计。");
+  }
+  lines.push("本报告依据当前分类和篇幅规则生成，仅供核对写作结构。置信度表示语言规则的支持程度，不代表正确概率。");
   return lines.join("\n") + "\n";
 }
 
@@ -140,7 +153,7 @@ function drawDraft(svg, draft, label, y) {
     const fill = safeColor(section.color);
     const name = number(section.index) + "  " + section.name;
     const rect = add(strip, "rect", {class: "segment", x: start, y: 0, width, height: 38, fill});
-    add(rect, "title", {}, name + "  " + metric(section));
+    add(rect, "title", {}, name + "  " + metric(draft, section));
     if (i) {
       add(strip, "line", {
         x1: start, x2: start, y1: 0, y2: 38, stroke: "white",
@@ -151,7 +164,7 @@ function drawDraft(svg, draft, label, y) {
     const x = (i % 4) * 250, top = Math.floor(i / 4) * 66;
     add(legend, "rect", {x, y: top, width: 5, height: 44, rx: 2, fill});
     text(legend, x + 17, top + 16, name, 17, ink, 700);
-    text(legend, x + 17, top + 41, metric(section), 16, muted);
+    text(legend, x + 17, top + 41, metric(draft, section), 16, muted);
   }
   return y + offset + 64 + Math.ceil(draft.sections.length / 4) * 66;
 }
@@ -168,7 +181,11 @@ export function buildSVG(current, baseline = null) {
     add(svg, "line", {x1: 48, x2: 1048, y1: y, y2: y, stroke: "#D7E2DF"});
     y += 48;
   }
-  const height = drawDraft(svg, current, "当前稿", y) + 18;
+  let height = drawDraft(svg, current, "当前稿", y) + 18;
+  if (baseline && unit(current) !== unit(baseline)) {
+    text(svg, 48, height, mixedNotice, 16, muted);
+    height += 32;
+  }
   svg.setAttribute("width", 1096);
   svg.setAttribute("height", height);
   svg.setAttribute("viewBox", "0 0 1096 " + height);
