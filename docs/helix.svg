@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340" fill="none">
+  <defs>
+    <g id="rungs" stroke="currentColor" stroke-linecap="round" stroke-width="4.5">
+      <path d="M-48-21V21M48-21V21" opacity=".4"/>
+      <path d="M-36-41V41M36-41V41" opacity=".5"/>
+      <path d="M-24-54V54M24-54V54" opacity=".6"/>
+      <path d="M-12-64V64M12-64V64M0-67V67" opacity=".72"/>
+    </g>
+    <g id="back" stroke="currentColor">
+      <path d="M-60 0C-42-34-26-67 0-67M0 67C26 67 42 34 60 0" stroke-width="15" opacity=".35"/>
+      <path d="M-60 0C-42-34-26-67 0-67M0 67C26 67 42 34 60 0" stroke-width="2" opacity=".4"/>
+    </g>
+    <g id="front">
+      <path d="M-60 0C-42 34-26 67 0 67M0-67C26-67 42-34 60 0" stroke="currentColor" stroke-width="15"/>
+      <path d="M-60 0C-42 34-26 67 0 67M0-67C26-67 42-34 60 0" stroke="white" stroke-width="2" opacity=".28"/>
+    </g>
+    <g id="end" stroke="currentColor" stroke-linecap="round">
+      <path d="M-27-43V43M-14-25V25" stroke-width="4.5" opacity=".4"/>
+      <path d="M-30-51Q-14-30 0 0" stroke-width="15" opacity=".35"/>
+      <path d="M-30 51Q-14 30 0 0" stroke-width="15"/>
+      <path d="M-30 51Q-14 30 0 0" stroke-width="2" stroke="white" opacity=".28"/>
+    </g>
+    <g id="cross" stroke="#8da59b" stroke-width="1.2">
+      <path d="M-5 0H5M0-5V5"/>
+    </g>
+  </defs>
+  <use href="#cross" x="30" y="87"/><use href="#cross" x="567" y="248"/>
+  <use href="#cross" x="116" y="316"/><use href="#cross" x="472" y="27"/>
+  <g transform="translate(300 170) rotate(-11)">
+    <path d="M-294 0H294" stroke="#9eb6af" stroke-dasharray="3 5"/>
+    <g color="#8455B5" transform="translate(-180)">
+      <use href="#rungs"/><use href="#back"/>
+      <use href="#end" transform="translate(-60) scale(1 -1)"/>
+    </g>
+    <g color="#D99728" transform="translate(-60)">
+      <use href="#rungs"/><use href="#back"/>
+    </g>
+    <g color="#19866F" transform="translate(60)">
+      <use href="#rungs"/><use href="#back"/>
+    </g>
+    <g color="#CB565A" transform="translate(180)">
+      <use href="#rungs"/><use href="#back"/>
+      <use href="#end" transform="translate(60) scale(-1 1)"/>
+    </g>
+    <use href="#front" color="#8455B5" x="-180"/>
+    <use href="#front" color="#D99728" x="-60"/>
+    <use href="#front" color="#19866F" x="60"/>
+    <use href="#front" color="#CB565A" x="180"/>
+  </g>
+  <g stroke="#778c87" stroke-width="1" stroke-dasharray="2 3">
+    <path d="M113 124V81H74M255 258V301H214M345 81V39H383M487 215V258H448"/>
+  </g>
+  <circle cx="113" cy="124" r="3" fill="#8455B5"/>
+  <circle cx="255" cy="258" r="3" fill="#D99728"/>
+  <circle cx="345" cy="81" r="3" fill="#19866F"/>
+  <circle cx="487" cy="215" r="3" fill="#CB565A"/>
+  <g font-family="Consolas, 'Liberation Mono', monospace" font-size="14" letter-spacing="1.2" font-weight="600">
+    <text x="74" y="71" fill="#7643a6">OBJECTIVE</text>
+    <text x="214" y="320" fill="#a26a11">METHODS</text>
+    <text x="317" y="29" fill="#107460">RESULTS</text>
+    <text x="420" y="278" fill="#b44449">CONCLUSIONS</text>
+  </g>
+</svg>

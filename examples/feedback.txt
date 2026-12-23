@@ -1,0 +1,4 @@
+OBJECTIVE: We studied feedback during image reading.
+METHODS: Students received hints after each image.
+RESULTS: Students revisited more images.
+CONCLUSIONS: Feedback may guide review.

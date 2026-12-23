@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Abstract>
+  <AbstractText Label="OBJECTIVE" NlmCategory="OBJECTIVE">We studied feedback during image reading.</AbstractText>
+  <AbstractText Label="METHODS" NlmCategory="METHODS">Students received hints after each image.</AbstractText>
+  <AbstractText Label="RESULTS" NlmCategory="RESULTS">Students revisited more images.</AbstractText>
+  <AbstractText Label="CONCLUSIONS" NlmCategory="CONCLUSIONS">Feedback may guide review.</AbstractText>
+</Abstract>

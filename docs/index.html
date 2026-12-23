@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PaperDNA 在本地解析英文医学摘要，识别结构化标签，保留段落原文，统计每段的词数与占比。用 20 词示例核对结果。">
+  <title>PaperDNA · 看见摘要的结构</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h7"/></symbol>
+  </svg>
+  <header>
+    <nav class="wrap" aria-label="主导航">
+      <a href="#top" class="brand"><img src="mark.svg" alt="" width="37" height="37">PaperDNA</a>
+      <a href="#example">示例解读</a>
+      <a href="#run">本地运行</a>
+      <a class="github" href="https://github.com/Amanitaaa-ztx/PaperDNA" aria-label="GitHub 仓库">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+          <path d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.66-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.6-1.22-1.6-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.68 2.58 1.2 3.21.92.1-.71.38-1.2.7-1.47-2.45-.28-5.02-1.23-5.02-5.44 0-1.2.43-2.19 1.14-2.96-.12-.28-.5-1.4.1-2.92 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.52 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.12 2.92a4.26 4.26 0 0 1 1.13 2.96c0 4.23-2.58 5.16-5.03 5.44.4.34.75 1.01.75 2.04v3c0 .29.2.64.76.52A11 11 0 0 0 12 1Z"/>
+        </svg>
+        <span>GitHub</span>
+        <svg class="icon" aria-hidden="true"><use href="#external"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow">M1 <span></span> 离线解析</p>
+        <h1 id="headline">看见摘要的<em>结构</em></h1>
+        <p class="lede">PaperDNA 在本地解析英文医学摘要，按标签划分段落，统计每段的词数和占比。</p>
+        <div class="actions">
+          <a class="primary" href="#run"><svg class="icon" aria-hidden="true"><use href="#terminal"/></svg>本地运行</a>
+          <a class="secondary" href="#example">查看示例<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
+        </div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <img src="helix.svg" alt="" width="600" height="340">
+      </div>
+    </section>
+    <section id="example" aria-labelledby="example-title">
+      <div class="section-head">
+        <h2 id="example-title">示例解读</h2>
+        <a class="text-link" href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/examples/feedback.txt">查看原始文本<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+      </div>
+      <div class="card">
+<!-- example:start -->
+<div class="sample-head">
+<h3 lang="en">Feedback in image reading</h3>
+<span class="fiction">虚构样例</span>
+<p><b>20</b> 词 <i></i> <b>4</b> 段</p>
+</div>
+<div class="strip" aria-hidden="true">
+<span style="left:0%;right:70%;background:#8455B5"></span>
+<span style="left:30%;right:40%;background:#D99728"></span>
+<span style="left:60%;right:20%;background:#19866F"></span>
+<span style="left:80%;right:0%;background:#CB565A"></span>
+</div>
+<table aria-label="各段原文、词数及占比">
+<thead><tr><th>段落</th><th>原文</th><th>词数</th><th>占比</th></tr></thead>
+<tbody>
+<tr style="--category:#8455B5"><th scope="row"><span class="number">01</span>目的<small lang="en">OBJECTIVE</small></th><td lang="en">We studied feedback during image reading.</td><td>6</td><td>30%</td></tr>
+<tr style="--category:#D99728"><th scope="row"><span class="number">02</span>方法<small lang="en">METHODS</small></th><td lang="en">Students received hints after each image.</td><td>6</td><td>30%</td></tr>
+<tr style="--category:#19866F"><th scope="row"><span class="number">03</span>结果<small lang="en">RESULTS</small></th><td lang="en">Students revisited more images.</td><td>4</td><td>20%</td></tr>
+<tr style="--category:#CB565A"><th scope="row"><span class="number">04</span>结论<small lang="en">CONCLUSIONS</small></th><td lang="en">Feedback may guide review.</td><td>4</td><td>20%</td></tr>
+</tbody></table>
+<!-- example:end -->
+      </div>
+      <p class="caption">色带按原文顺序排列，每段的长度表示词数占比。第 03 段记录了观察结果，第 04 段中的 <em lang="en">may</em> 则提示读者，这是一种可能的解释。</p>
+    </section>
+    <section id="run" aria-labelledby="run-title">
+      <div class="section-head">
+        <h2 id="run-title">本地运行</h2>
+        <a class="text-link" href="https://github.com/Amanitaaa-ztx/PaperDNA#readme">完整说明<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+      </div>
+      <p>安装 Git 和 Python 3.11 或更高版本后，在终端运行以下命令。仓库下载完成后即可离线使用。</p>
+      <pre tabindex="0" aria-label="运行示例的终端命令"><code><span>git</span> clone https://github.com/Amanitaaa-ztx/PaperDNA.git
+<span>cd</span> PaperDNA
+<span>python</span> -m src examples/feedback.txt --title "Feedback in image reading"</code></pre>
+      <p>换成自己的 UTF-8 文本文件即可解析其他摘要。建议每段另起一行，例如 <code>METHODS: We compared two groups.</code>。没有可靠标签的文字会保留为「未分类」。加上 <code>--json</code> 可在终端查看含原文的完整结果。</p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="#top" class="brand"><img src="mark.svg" alt="" width="27" height="27">PaperDNA</a>
+    <a href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/EXAMPLES.md">更多样例</a>
+    <a href="https://github.com/Amanitaaa-ztx/PaperDNA/blob/main/SPEC.md">解析规则</a>
+  </footer>
+</body>
+</html>

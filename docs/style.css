@@ -1,0 +1,180 @@
+:root {
+  --ink: #132e2b;
+  --muted: #506460;
+  --accent: #096959;
+  --line: #dfe5df;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: var(--ink);
+  background: #f8f9f5;
+  font: 16px / 1.65 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  scroll-padding-top: 28px;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p { margin: 0 }
+a { color: inherit; text-decoration: none }
+a:hover { color: var(--accent) }
+a:focus-visible, pre:focus-visible { outline: 3px solid #3777c4; outline-offset: 5px }
+.wrap { width: min(1120px, 88%); margin-inline: auto }
+.symbols { position: absolute; width: 0; height: 0 }
+.icon {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+header { border-bottom: 1px solid var(--line) }
+nav, footer, .brand, .github, .actions, .actions a, .section-head, .text-link,
+.sample-head, .sample-head p, .eyebrow { display: flex; align-items: center }
+nav, footer { gap: 34px; height: 78px; font-size: 15px; font-weight: 500 }
+.brand {
+  gap: 8px;
+  margin-right: auto;
+  font-size: 25px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -.9px;
+}
+.github { gap: 8px; font-weight: 600; padding-left: 30px; border-left: 1px solid #cdd8d2 }
+.github .icon { color: var(--muted) }
+.hero {
+  display: grid;
+  grid-template-columns: 47% 53%;
+  align-items: center;
+  padding: 54px 0 55px;
+}
+.eyebrow {
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .09em;
+  color: var(--accent);
+}
+.eyebrow span { height: 1px; width: 29px; background: currentColor }
+h1 {
+  margin: 17px 0 20px;
+  font-size: clamp(42px, 4.85vw, 64px);
+  line-height: 1.25;
+  letter-spacing: .005em;
+}
+h1 em { color: #10816a; font-style: normal }
+.lede { max-width: 26em; font-size: clamp(16px, 1.4vw, 18px); color: var(--muted); line-height: 1.85; text-wrap: balance }
+.actions { margin-top: 33px; gap: 30px; font-size: 16px; font-weight: 600 }
+.actions a { gap: 10px }
+.primary { background: var(--accent); color: white; padding: 11px 23px; border-radius: 8px }
+.primary .icon { width: 21px; height: 21px }
+.primary:hover { color: white; background: #084e43 }
+.secondary .icon { color: var(--accent) }
+.art { position: relative; isolation: isolate }
+.art::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -6% -5%;
+  background: radial-gradient(#adc6bdbb .85px, transparent 1px) center / 18px 18px;
+  mask-image: radial-gradient(ellipse, black 20%, transparent 72%);
+}
+.art img { display: block; width: 100%; height: auto }
+.section-head { justify-content: space-between; margin-bottom: 18px }
+h2 { letter-spacing: -.02em; font-size: 26px; line-height: 1.4 }
+.text-link { font-size: 14px; gap: 6px; color: var(--accent); font-weight: 500 }
+.text-link:hover, footer a:not(.brand):hover { text-decoration: underline; text-underline-offset: 4px }
+.card {
+  background: #fff;
+  padding: 28px 36px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 5px 18px #243a3105, 0 1px 3px #243a3105;
+}
+.sample-head { gap: 14px; flex-wrap: wrap }
+h3 { font: 600 26px/1.4 Georgia, "Times New Roman", serif; letter-spacing: -.025em }
+.fiction { color: var(--muted); background: #f1f4ef; border-radius: 5px; padding: 2px 8px; font-size: 12px }
+.sample-head p { margin-left: auto; gap: 6px; color: var(--muted); font-size: 14px }
+.sample-head b { color: var(--ink); font-size: 22px; font-weight: 600 }
+.sample-head i { height: 15px; width: 1px; background: var(--line); margin-inline: 10px }
+.strip { position: relative; height: 29px; margin: 23px 0; overflow: hidden; border-radius: 6px }
+.strip span { position: absolute; inset-block: 0 }
+.strip span + span::before { content: ""; position: absolute; inset: 0 auto 0 -1px; width: 2px; background: white }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums }
+thead th { padding: 2px 0 10px; font-size: 13px; color: var(--muted); font-weight: 500 }
+tbody tr { border-top: 1px solid #e8ede8 }
+tbody th, td { padding: 14px 0; font-weight: 500 }
+tbody th { width: 27%; white-space: nowrap }
+.number {
+  display: inline-block;
+  margin-right: 12px;
+  width: 36px;
+  border-radius: 5px;
+  font: 600 14px/27px var(--mono);
+  text-align: center;
+  color: color-mix(in srgb, var(--category) 57%, #101c19);
+  background: color-mix(in srgb, var(--category) 13%, white);
+}
+small { font: 12px var(--mono); color: #60716d; margin-left: 12px; letter-spacing: .055em }
+td[lang] { font-family: Georgia, "Times New Roman", serif; font-size: 18px; font-weight: 400 }
+tr > :nth-last-child(-n+2) { width: 9%; text-align: right }
+.caption, #run p { color: var(--muted); font-size: 15px; line-height: 1.9 }
+.caption { margin: 15px 2px 0 }
+.caption em { font-family: Georgia, serif; color: var(--ink); font-size: 17px }
+#run { margin-block: 68px 74px }
+pre { margin: 20px 0; padding: 22px 28px; background: #152f2e; color: #fcfcf6; border-radius: 12px; overflow: auto }
+code { font: 15px/1.95 var(--mono) }
+code span { color: #84e0bb }
+p code { background: #e9efeb; color: #28443f; padding: 2px 4px; border-radius: 4px }
+p code:last-child { white-space: nowrap }
+footer { height: 94px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px }
+footer .brand { font-size: 20px; color: var(--ink) }
+@media (max-width: 1020px) {
+  .hero { grid-template-columns: 50% 50% }
+  .card { padding: 24px 24px 12px }
+  small { display: none }
+  tbody th { width: 18% }
+  td[lang] { font-size: 16px }
+}
+@media (max-width: 760px) {
+  .wrap { width: 90% }
+  nav, footer { gap: 18px; height: 64px; font-size: 14px }
+  .brand { font-size: 21px; gap: 5px }
+  .brand img { width: 30px; height: 30px }
+  .github { padding-left: 0; border: 0 }
+  .github span, .github .icon { display: none }
+  .hero { grid-template-columns: 1fr; padding: 40px 0 27px; gap: 20px }
+  .intro { text-align: center }
+  .eyebrow, .actions { justify-content: center }
+  h1 { font-size: clamp(34px, 10vw, 54px); margin: 11px 0 15px }
+  .lede { margin-inline: auto; font-size: 16px; line-height: 1.8 }
+  .actions { gap: 24px; margin-top: 22px; font-size: 15px }
+  .primary { padding: 9px 18px }
+  .art { max-width: 465px; margin: auto; width: 100% }
+  h2 { font-size: 22px }
+  h3 { font-size: 21px; width: 100% }
+  .section-head { margin-bottom: 14px }
+  .card { padding: 17px 18px 6px; border-radius: 14px }
+  .sample-head { gap: 6px }
+  .sample-head b { font-size: 18px }
+  .strip { margin: 15px 0; height: 22px }
+  table, tbody { display: block }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  tbody tr { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px 12px; padding: 13px 0 }
+  tbody tr > * { padding: 0; font-size: 14px }
+  tr > :nth-last-child(-n+2), tbody th { width: auto }
+  td[lang] { grid-column: 1 / -1; grid-row: 2; line-height: 1.5 }
+  td:nth-child(3)::after { content: " 词" }
+  .number { width: 30px; font-size: 13px; line-height: 24px; margin-right: 8px }
+  small { display: inline; font-size: 11px; margin-left: 8px; letter-spacing: 0 }
+  #run { margin: 46px 0 }
+  #run p, .caption { font-size: 14px }
+  pre { padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere }
+  code { font-size: 13px }
+  footer { height: 78px }
+}
+@media (max-width: 380px) {
+  nav, footer { gap: 11px; font-size: 13px }
+  .brand { font-size: 18px }
+  small { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root { scroll-behavior: smooth }
+}

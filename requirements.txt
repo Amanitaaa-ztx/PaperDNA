@@ -1,0 +1,2 @@
+# Python 3.11+ standard library at runtime. Tests only:
+pytest==9.2.0
