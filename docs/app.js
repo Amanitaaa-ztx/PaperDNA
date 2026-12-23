@@ -1,5 +1,8 @@
-import {categories, sample} from "./data.js";
+import {modes} from "./modes.js";
 import {parseText, spans} from "./parser.js";
+import {parseUnits} from "./units.js";
+import {review, summarize} from "./review.js";
+import {buildSVG, buildReport} from "./export.js";
 
 const byId = id => document.getElementById(id);
 const editor = byId("editor");
@@ -11,9 +14,14 @@ const detail = byId("detail");
 const warnings = byId("warnings");
 const percent = share => (share * 100).toFixed(1).replace(/\.0$/, "") + "%";
 const number = index => String(index).padStart(2, "0");
-let sections = [];
-let selected = 0;
-let source = "paste";
+const split = byId("split");
+const sessions = new Map();
+let mode, profile, state;
+
+function newSession() {
+  return {text: "", title: "", source: "paste", split: "auto", overrides: new Map(),
+    targets: {}, draft: null, baseline: null, index: 1, preview: true};
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -29,9 +37,10 @@ function svgNode(tag, attributes) {
 }
 
 // Geometry uses cumulative boundaries. Overlay separators without inflating short spans.
-function drawStrip() {
+function drawStrip(svg, {sections}, interactive = false) {
+  svg.replaceChildren();
   for (const [position, section] of sections.entries()) {
-    const {start, end, index, color, description} = section;
+    const {shape: {start, end}, index, color, description} = section;
     const rect = svgNode("rect", {
       x: start, width: end - start, height: 37, fill: color,
       class: "segment", "data-index": index,
@@ -39,16 +48,16 @@ function drawStrip() {
     const tooltip = svgNode("title", {});
     tooltip.textContent = description;
     rect.append(tooltip);
-    strip.append(rect);
+    svg.append(rect);
     if (position) {
-      const previous = sections[position - 1];
-      strip.append(svgNode("line", {
+      const previous = sections[position - 1].shape;
+      svg.append(svgNode("line", {
         x1: start, x2: start, y1: 0, y2: 37, stroke: "white",
         "stroke-width": Math.min(2, (end - start) / 4, (previous.end - previous.start) / 4),
       }));
     }
   }
-  strip.append(svgNode("rect", {
+  if (interactive) svg.append(svgNode("rect", {
     class: "selection", y: 43, height: 4, rx: 2,
     fill: "currentColor", stroke: "currentColor", "vector-effect": "non-scaling-stroke",
   }));
@@ -69,30 +78,37 @@ function createRow(section) {
   const label = document.createElement("label");
   label.append(radio, element("span", number(section.index), "number"), section.name);
   heading.append(label);
-  row.append(heading, element("td", section.label ?? "无标签", "original-label"),
+  const original = element("td", section.label ?? "无标签", "original-label");
+  if (section.basis === "manual") original.append(element("span", "手动", "edited"));
+  row.append(heading, original,
     element("td", section.words), element("td", section.percentage));
   return row;
 }
 
 function select(index) {
+  const sections = state.draft.sections;
   const section = sections[index - 1];
   if (!section) return;
-  if (selected) rows.children[selected - 1].classList.remove("active");
-  selected = index;
+  rows.querySelector(".active")?.classList.remove("active");
+  state.index = index;
   const row = rows.children[index - 1];
   row.querySelector("input").checked = true;
   row.classList.add("active");
 
   const marker = strip.querySelector(".selection");
-  marker.setAttribute("x", section.start);
-  marker.setAttribute("width", section.end - section.start);
+  marker.setAttribute("x", section.shape.start);
+  marker.setAttribute("width", section.shape.end - section.shape.start);
   detail.style.setProperty("--category", section.color);
   byId("section-title").textContent = number(index) + " " + section.name;
   byId("section-label").textContent = section.label ?? "无标签";
   byId("section-stats").textContent = section.words + " 词 · " + section.percentage;
   byId("body").textContent = section.text;
-  byId("basis").textContent = "分类依据 · " + (section.basis === "Label"
-    ? "原始标签 (Label)" : "无已知标签 (unassigned)");
+  byId("basis").textContent = "分类依据 · " + {
+    Label: "原始标签 (Label)", manual: "手动标注", unassigned: "无已知标签 (unassigned)",
+  }[section.basis];
+  byId("body").scrollTop = 0;
+  byId("category").value = section.category;
+  byId("revert").hidden = section.basis !== "manual";
   byId("previous").disabled = index === 1;
   byId("following").disabled = index === sections.length;
 
@@ -106,15 +122,17 @@ function select(index) {
 }
 
 function reset(heading, message) {
-  selected = 0;
-  sections = [];
-  for (const id of ["result", "totals", "demo-tag", "warnings"]) byId(id).hidden = true;
+  state.index = 1;
+  state.draft = null;
+  for (const id of ["result", "totals", "demo-tag", "warnings", "audit"]) byId(id).hidden = true;
   for (const id of ["paper-title", "section-title", "section-label", "section-stats",
-    "body", "basis", "words", "count", "rows", "strip", "warnings"]) byId(id).replaceChildren();
+    "body", "basis", "words", "count", "rows", "strip", "warnings", "summary",
+    "suggestions"]) byId(id).replaceChildren();
   byId("empty").hidden = false;
   byId("empty-title").textContent = heading;
   byId("empty-text").textContent = message;
   byId("status").textContent = heading + "。" + message;
+  showBaseline();
 }
 
 function clearError() {
@@ -122,74 +140,325 @@ function clearError() {
   byId("input-error").hidden = true;
 }
 
-function generate(text, paperTitle, origin, initial = false) {
-  const paper = parseText(text, {title: paperTitle, source: origin}, categories);
+function generate(initial = false) {
+  const {text, title: paperTitle} = state.preview ? profile.sample : state;
+  const options = {mode, ranges: true, split: state.split, title: paperTitle,
+    source: state.preview ? "sample_text" : state.source};
+  let paper;
+  if (mode === "abstract" && state.split === "auto") {
+    paper = parseText(text, options, profile.categories);
+  } else {
+    if (state.split === "sentences") {
+      options.mode = "paragraph";
+      options.title = paperTitle.trim() || "摘要 A";
+    }
+    paper = parseUnits(text, options, profile.categories);
+  }
   if (!paper.sections.length) {
-    reset("没有可统计的正文", "请在标签后填写摘要正文。");
+    reset("没有可统计的正文", "请在标签后填写正文。");
     input.setAttribute("aria-invalid", "true");
     byId("input-error").hidden = false;
     input.focus();
-  } else {
-    selected = 0;
-    clearError();
-    sections = spans(paper).map(span => {
-      const section = paper.sections[span.index - 1];
-      const {name, color} = categories[section.category];
-      const percentage = percent(span.share);
-      const description = number(span.index) + " " + name + " · " + section.words + " 词 · " + percentage;
-      return {...section, ...span, name, color, percentage, description};
-    });
-    byId("paper-title").textContent = paper.title;
-    byId("words").textContent = paper.word_count;
-    byId("count").textContent = sections.length;
-    byId("demo-tag").hidden = paper.source !== "sample_text";
-    byId("empty").hidden = true;
-    byId("totals").hidden = byId("result").hidden = false;
-    strip.replaceChildren();
-    drawStrip();
-    const list = document.createDocumentFragment();
-    for (const section of sections) list.append(createRow(section));
-    rows.replaceChildren(list);
-    select(1);
-    byId("status").textContent = "已生成色带，共 " + paper.word_count + " 词，" + sections.length + " 段。";
+    return;
   }
-  // When no sections survived, the empty state already reports the last warning.
-  const notices = sections.length ? paper.warnings : paper.warnings.slice(0, -1);
-  warnings.replaceChildren();
-  for (const message of notices) warnings.append(element("li", message));
-  warnings.hidden = !notices.length;
-  if (!initial && sections.length) {
-    const reader = byId("reader");
-    reader.focus({preventScroll: true});
-    if (reader.getBoundingClientRect().bottom > window.innerHeight) {
-      reader.scrollIntoView({block: "start"});
+  clearError();
+  const previous = state.overrides;
+  state.overrides = new Map();
+  const layout = spans(paper);
+  for (const [i, section] of paper.sections.entries()) {
+    section.shape = layout[i];
+    section.percentage = percent(layout[i].share);
+    section.original = section.category;
+    const saved = previous.get(section.index);
+    if (saved && saved.label === section.label && saved.text === section.text) {
+      section.category = saved.category;
+      state.overrides.set(section.index, saved);
     }
   }
+  state.draft = {...paper, mode, categories: profile.categories};
+  state.index = 1;
+  render();
+  if (!initial) {
+    const reader = byId("reader");
+    reader.focus({preventScroll: true});
+    if (reader.getBoundingClientRect().bottom > window.innerHeight) reader.scrollIntoView({block: "start"});
+  }
+}
+
+function render() {
+  const draft = state.draft;
+  const {sections, categories} = draft;
+  for (const s of sections) {
+    const {name, color} = categories[s.category];
+    s.name = name;
+    s.color = color;
+    s.basis = s.category !== s.original ? "manual" : s.original === "UNASSIGNED" ? "unassigned" : "Label";
+    s.description = number(s.index) + " " + name + " · " + s.words + " 词 · " + s.percentage;
+  }
+  draft.totals = summarize(sections).map(group => ({...group, name: categories[group.category].name}));
+  draft.targets = state.targets;
+  draft.suggestions = review(mode, sections, categories, state.targets);
+  byId("paper-title").textContent = draft.title;
+  byId("words").textContent = draft.word_count;
+  byId("count").textContent = sections.length;
+  byId("demo-tag").hidden = draft.source !== "sample_text";
+  byId("empty").hidden = true;
+  byId("totals").hidden = byId("result").hidden = byId("audit").hidden = false;
+  drawStrip(strip, draft, true);
+  const list = document.createDocumentFragment();
+  for (const section of sections) list.append(createRow(section));
+  rows.replaceChildren(list);
+  // Classification warnings reflect the current annotations, not stale parser output.
+  warnings.replaceChildren();
+  for (const msg of draft.warnings) {
+    if (msg.includes("已跳过")) warnings.append(element("li", msg));
+  }
+  const unknown = sections.filter(s => s.category === "UNASSIGNED");
+  if (unknown.length) {
+    const labels = [...new Set(unknown.map(s => s.label).filter(Boolean))];
+    const example = labels.length ? "（" + labels.slice(0, 3).join("、") + "）" : "";
+    warnings.append(element("li", unknown.length + " 处未分类" + example + "，请选中后手动标注。"));
+  }
+  warnings.hidden = !warnings.childElementCount;
+  select(state.index);
+  showBaseline();
+  showReview();
+  byId("status").textContent = "共 " + draft.word_count + " 词，" + sections.length + " " + profile.unit +
+    "，" + draft.suggestions.length + " 条建议。";
+}
+
+function annotate(category) {
+  if (state.preview) loadExample();
+  const section = state.draft.sections[state.index - 1];
+  section.category = category;
+  if (category === section.original) state.overrides.delete(state.index);
+  else state.overrides.set(state.index, {category, text: section.text, label: section.label});
+  render();
+}
+
+function loadExample() {
+  state.preview = false;
+  state.source = "sample_text";
+  input.value = state.text = profile.sample.text;
+  title.value = state.title = profile.sample.title;
+}
+
+function locate(index) {
+  select(index);
+  const section = state.draft.sections[index - 1];
+  if (state.preview) loadExample();
+  input.focus({preventScroll: true});
+  input.setSelectionRange(section.start, section.end);
+  input.scrollIntoView({block: "nearest"});
+}
+
+function showBaseline() {
+  const saved = state.baseline;
+  byId("saved").hidden = !saved;
+  byId("saved-name").textContent = saved ? "已暂存初稿 · " + saved.word_count + " 词，改稿后重新审核即可对比" : "";
+  byId("pin").hidden = !!saved;
+  byId("comparison").hidden = !saved;
+  if (!saved || !state.draft) {
+    for (const id of ["before", "after", "before-strip", "after-strip"]) byId(id).replaceChildren();
+    return;
+  }
+  byId("before").textContent = "初稿 · " + saved.word_count + " 词 · " + saved.title;
+  byId("after").textContent = "当前稿 · " + state.draft.word_count + " 词 · " + state.draft.title;
+  drawStrip(byId("before-strip"), saved);
+  drawStrip(byId("after-strip"), state.draft);
+}
+
+function showReview() {
+  const {suggestions, totals, categories} = state.draft;
+  byId("review-count").textContent = "查看建议 (" + suggestions.length + ")";
+  const targetCount = Object.keys(state.targets).length;
+  byId("target-title").textContent = targetCount ? "篇幅目标 (" + targetCount + ")" : "设置篇幅目标";
+  const notes = byId("suggestions");
+  notes.replaceChildren();
+  if (!suggestions.length) notes.append(element("p", "当前规则暂无提示，请对照写作要求核对原文。"));
+  for (const item of suggestions) {
+    const note = element("article", "", "note-item " + item.kind);
+    note.append(element("h3", item.title), element("p", item.message));
+    if (item.indices.length) {
+      const links = element("div", "", "locations");
+      for (const index of item.indices) {
+        const button = element("button", number(index) + " " + state.draft.sections[index - 1].name);
+        button.dataset.index = index;
+        links.append(button);
+      }
+      note.append(links);
+    }
+    notes.append(note);
+  }
+  const baseline = state.baseline;
+  byId("summary-title").textContent = baseline ? "初稿与当前稿" : "类别汇总";
+  const summary = byId("summary");
+  summary.replaceChildren();
+  const line = (...cells) => {
+    const row = element("div", "", "metric");
+    for (const text of cells) row.append(element("span", text));
+    summary.append(row);
+    return row;
+  };
+  summary.classList.toggle("paired", !!baseline);
+  if (baseline) line("类别", "初稿", "当前稿", "变化（百分点）");
+  else line("类别", "词数", "占比", "自定目标");
+  const base = baseline?.totals ?? [];
+  for (const [key, category] of Object.entries(categories)) {
+    const a = base.find(g => g.category === key);
+    const b = totals.find(g => g.category === key);
+    const target = state.targets[key];
+    if (!a && !b && !target) continue;
+    const change = Number((((b?.share ?? 0) - (a?.share ?? 0)) * 100).toFixed(1));
+    const range = target ? (target.min ?? 0) + "–" + (target.max ?? 100) + "%" : "—";
+    const row = baseline ? line(category.name, a ? percent(a.share) : "未标出",
+      b ? percent(b.share) : "未标出", (change > 0 ? "+" : "") + change)
+      : line(category.name, b?.words ?? 0, b ? percent(b.share) : "未标出", range);
+    row.style.setProperty("--category", category.color);
+    if (target && baseline) row.firstChild.append(element("small", "目标 " + range));
+  }
+}
+
+function openTargets() {
+  const grid = byId("ranges");
+  grid.replaceChildren();
+  for (const heading of ["分类", "最低 (%)", "最高 (%)"]) grid.append(element("span", heading));
+  for (const [key, info] of Object.entries(profile.categories)) {
+    if (key === "UNASSIGNED") continue;
+    grid.append(element("strong", info.name));
+    for (const bound of ["min", "max"]) {
+      const field = document.createElement("input");
+      field.type = "number";
+      field.name = key + "-" + bound;
+      field.min = "0";
+      field.max = "100";
+      field.step = "0.1";
+      field.placeholder = "不限";
+      field.setAttribute("aria-label", info.name + (bound === "min" ? "最低" : "最高") + "占比");
+      field.value = state.targets[key]?.[bound] ?? "";
+      grid.append(field);
+    }
+  }
+  byId("target-error").hidden = true;
+  byId("settings").showModal();
+}
+
+function applyTargets(event) {
+  event.preventDefault();
+  const bounds = {};
+  const values = new FormData(event.target);
+  let totalMin = 0;
+  let error = "";
+  for (const [key, info] of Object.entries(profile.categories)) {
+    const lower = values.get(key + "-min"), upper = values.get(key + "-max");
+    if (!lower && !upper) continue;
+    const min = lower ? Number(lower) : null;
+    const max = upper ? Number(upper) : null;
+    if (min != null && max != null && min > max) {
+      error = info.name + "的最低占比不能高于最高占比。";
+      break;
+    }
+    totalMin += Math.round((min ?? 0) * 10);
+    bounds[key] = {min, max};
+  }
+  if (totalMin > 1000) error = "各类的最低占比合计不能超过 100%。";
+  if (error) {
+    byId("target-error").textContent = error;
+    byId("target-error").hidden = false;
+    return;
+  }
+  state.targets = bounds;
+  byId("settings").close();
+  render();
+}
+
+function switchMode(next) {
+  mode = next;
+  profile = modes[mode];
+  if (!sessions.has(mode)) sessions.set(mode, newSession());
+  state = sessions.get(mode);
+  for (const button of byId("modes").children) button.setAttribute("aria-pressed", button.dataset.mode === mode);
+  title.value = state.title;
+  input.value = state.text;
+  title.placeholder = "留空显示「" + profile.name + " A」";
+  input.placeholder = profile.placeholder;
+  byId("input-label").textContent = "英文" + profile.name;
+  byId("row-kind").textContent = profile.heading;
+  byId("unit").textContent = profile.unit;
+  split.replaceChildren(new Option(profile.auto, "auto"));
+  if (mode === "abstract") split.add(new Option("按句切分", "sentences"));
+  split.add(new Option("逐行分区", "lines"));
+  split.value = state.split;
+  updateHint();
+  byId("category").replaceChildren();
+  byId("labels").replaceChildren();
+  for (const [key, info] of Object.entries(profile.categories)) {
+    byId("category").add(new Option(info.name, key));
+    if (key !== "UNASSIGNED") {
+      byId("labels").append(element("dt", info.name), element("dd", [key, ...info.aliases].join(" / ")));
+    }
+  }
+  clearError();
+  if (state.draft) render();
+  else if (state.preview) generate(true);
+  else reset("等待审核", "输入正文后点击「审核结构」。");
+}
+
+function updateHint() {
+  byId("hint").textContent = state.split === "lines"
+    ? "每个非空行单独分区。行首可以写「标签: 正文」。"
+    : state.split === "sentences" ? "按句末标点切分，行首标签适用于该行各句。" : profile.hint;
+}
+
+function download(svg) {
+  if (!state.draft) return;
+  const build = svg ? buildSVG : buildReport;
+  const content = build(state.draft, state.baseline);
+  const type = (svg ? "image/svg+xml" : "text/plain") + ";charset=utf-8";
+  const link = document.createElement("a");
+  link.download = (state.baseline ? "paperdna-comparison" : "paperdna") + (svg ? ".svg" : ".txt");
+  link.href = URL.createObjectURL(new Blob([content], {type}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  byId("downloads").close();
 }
 
 editor.addEventListener("submit", event => {
   event.preventDefault();
-  generate(input.value, title.value, source);
+  state.preview = false;
+  generate();
 });
-editor.addEventListener("input", () => {
-  source = "paste";
-  if (sections.length || input.hasAttribute("aria-invalid")) {
+editor.addEventListener("input", event => {
+  if (event.target === split) return;
+  state.preview = false;
+  state.source = "paste";
+  state.title = title.value;
+  state.text = input.value;
+  if (state.draft || input.hasAttribute("aria-invalid")) {
     clearError();
-    reset("等待生成", "点击「生成色带」查看当前摘要。");
+    reset("等待审核", "点击「审核结构」查看当前文稿。");
   }
 });
+split.addEventListener("change", () => {
+  state.split = split.value;
+  state.overrides.clear();
+  updateHint();
+  if (state.preview || state.text.trim()) generate(true);
+});
+byId("modes").addEventListener("click", event => {
+  if (event.target.dataset.mode) switchMode(event.target.dataset.mode);
+});
 byId("clear").addEventListener("click", () => {
-  editor.reset();
-  source = "paste";
-  clearError();
-  reset("等待输入", "粘贴一篇摘要，或使用虚构示例体验。");
+  sessions.set(mode, {...newSession(), targets: state.targets, preview: false});
+  switchMode(mode);
   input.focus();
 });
 byId("example").addEventListener("click", () => {
-  input.value = sample.text;
-  title.value = sample.title;
-  source = "sample_text";
-  generate(input.value, title.value, source);
+  state.split = split.value = "auto";
+  updateHint();
+  state.overrides.clear();
+  loadExample();
+  generate();
 });
 
 rows.addEventListener("change", event => select(Number(event.target.value)));
@@ -201,15 +470,44 @@ strip.addEventListener("click", event => {
   const segment = event.target.closest(".segment");
   if (segment) select(Number(segment.dataset.index));
 });
-byId("previous").addEventListener("click", () => select(selected - 1));
-byId("following").addEventListener("click", () => select(selected + 1));
-
-for (const [key, info] of Object.entries(categories)) {
-  if (key === "UNASSIGNED") continue;
-  byId("labels").append(element("dt", info.name), element("dd", [key, ...info.aliases].join(" / ")));
-}
+byId("previous").addEventListener("click", () => select(state.index - 1));
+byId("following").addEventListener("click", () => select(state.index + 1));
+byId("category").addEventListener("change", event => annotate(event.target.value));
+byId("revert").addEventListener("click", () => annotate(state.draft.sections[state.index - 1].original));
+byId("locate").addEventListener("click", () => locate(state.index));
+byId("suggestions").addEventListener("click", event => {
+  if (event.target.dataset.index) locate(Number(event.target.dataset.index));
+});
+byId("pin").addEventListener("click", () => {
+  if (state.preview) loadExample();
+  const {title, word_count, totals, sections, categories} = state.draft;
+  // Keep only statistics and the title for comparison, never a copy of the old body.
+  state.baseline = {mode, title, word_count, totals, categories,
+    sections: sections.map(({index, shape, words, name, color, category, percentage, description}) =>
+      ({index, shape, words, name, color, category, percentage, description}))};
+  showBaseline();
+  showReview();
+  byId("status").textContent = "已暂存初稿。修改正文并重新审核即可对比。";
+});
+byId("forget").addEventListener("click", () => {
+  state.baseline = null;
+  showBaseline();
+  if (state.draft) showReview();
+});
+byId("targets").addEventListener("click", openTargets);
+byId("target-form").addEventListener("submit", applyTargets);
+byId("unset").addEventListener("click", () => {
+  for (const field of byId("ranges").querySelectorAll("input")) field.value = "";
+  byId("target-error").hidden = true;
+});
+byId("export").addEventListener("click", () => byId("downloads").showModal());
+byId("report").addEventListener("click", () => download(false));
+byId("svg-export").addEventListener("click", () => download(true));
 byId("guide-open").addEventListener("click", () => byId("guide").showModal());
 byId("guide-close").addEventListener("click", () => byId("guide").close());
+for (const button of document.querySelectorAll("[data-close]")) {
+  button.addEventListener("click", () => button.closest("dialog").close());
+}
 
 byId("generate").disabled = false;
-generate(sample.text, sample.title, "sample_text", true);
+switchMode("abstract");

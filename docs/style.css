@@ -12,7 +12,8 @@
 body, h1, h2, h3, h4, p, dd { margin: 0 }
 [hidden] { display: none !important }
 a { color: inherit; text-decoration: none }
-button, input, textarea { font: inherit; color: inherit }
+button, input, textarea, select { font: inherit; color: inherit }
+select { cursor: pointer; background: white; border: 1px solid #cddad4; padding: 4px 7px; border-radius: 6px }
 button { border: 0; padding: 0; background: none; cursor: pointer }
 button:disabled { cursor: default; opacity: .4 }
 a, button, h2, .privacy { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
@@ -27,8 +28,8 @@ nav { height: 68px; gap: 27px; font-size: 15px; font-weight: 500 }
 .brand { gap: 8px; margin-right: auto; font-size: 24px; font-weight: 700; letter-spacing: -.8px }
 .github { border-left: 1px solid var(--line); padding-left: 28px; font-weight: 600 }
 .github .icon { width: 15px; color: var(--muted) }
-.intro { justify-content: space-between; min-height: 158px; padding-block: 28px; position: relative }
-h1 { font-size: clamp(34px, 3.35vw, 46px); line-height: 1.3; font-weight: 700 }
+.intro { justify-content: space-between; min-height: 138px; padding-block: 22px; position: relative }
+h1 { font-size: clamp(32px, 3.1vw, 42px); line-height: 1.3; font-weight: 700 }
 h1 em { color: var(--green); font-style: normal }
 .intro p { margin-top: 9px; font-size: 17px; color: var(--muted) }
 .art { position: absolute; right: 0; width: 38%; height: 100%; display: grid; place-items: center; pointer-events: none }
@@ -43,20 +44,26 @@ h1 em { color: var(--green); font-style: normal }
 .workspace { display: grid; grid-template-columns: minmax(0, 40fr) minmax(0, 60fr); gap: 24px; align-items: start }
 .card {
   background: white;
-  padding: 25px 28px;
+  padding: 23px 26px;
   border-radius: 17px;
   border: 1px solid var(--line);
   box-shadow: 0 3px 10px #1b372f04, 0 1px 2px #213c3304;
   min-width: 0;
-  min-height: 562px;
 }
 .panel-head { gap: 12px; min-height: 34px }
 h2 { font-size: 20px; line-height: 1.4; gap: 10px }
 h2 .icon { color: var(--green); width: 22px; height: 22px }
-#editor { display: flex; flex-direction: column }
+#editor { display: flex; flex-direction: column; min-height: 630px }
+#modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; background: #eff3ef; border-radius: 9px; padding: 4px; margin-top: 17px }
+#modes button { padding: 7px 0; border-radius: 6px; color: var(--muted); font-size: 14px }
+#modes button[aria-pressed=true] { background: white; color: var(--green); font-weight: 600; box-shadow: 0 1px 4px #183e3326 }
 #example { margin-left: auto; padding: 5px 11px; color: var(--green); background: #edf6f2; border-radius: 7px; font-size: 14px; font-weight: 500; gap: 5px }
 #example:hover { background: #dfeee7 }
-#editor label { margin: 20px 0 8px; font-size: 15px; font-weight: 600 }
+#editor label { margin: 17px 0 8px; font-size: 15px; font-weight: 600 }
+.input-head, .annotation, .tools, #saved { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.input-head { justify-content: space-between; margin: 16px 0 9px }
+#editor .input-head label { margin: 0 }
+#split { font-size: 13px; border-color: var(--line); color: var(--muted) }
 #editor label span { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px }
 #title, textarea { width: 100%; min-width: 0; border: 1px solid #cfdad5; border-radius: 8px; font-size: 15px; padding: 10px 14px; background: #fcfdfb }
 #title:focus, textarea:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #0a705d15; background: #fff }
@@ -73,7 +80,7 @@ textarea { line-height: 1.75; min-height: 216px; flex-grow: 1; resize: vertical;
 #generate { background: var(--green); color: #fff; gap: 12px }
 #generate:hover { color: #fff; background: #085846 }
 .privacy { margin-top: 15px; color: var(--muted); font-size: 13px; line-height: 1.5; gap: 6px }
-#reader { scroll-margin-top: 16px; outline: none; display: flex; flex-direction: column }
+#reader { scroll-margin-top: 16px; outline: none; display: flex; flex-direction: column; min-height: 630px }
 #demo-tag { font-size: 12px; padding: 2px 8px; background: #f1f4ef; border-radius: 5px; color: var(--muted) }
 #totals { font-size: 14px; gap: 5px; color: var(--muted); margin-left: auto; white-space: nowrap }
 #totals b { font-size: 21px; font-weight: 600; color: var(--ink); line-height: 1 }
@@ -83,7 +90,7 @@ textarea { line-height: 1.75; min-height: 216px; flex-grow: 1; resize: vertical;
 #strip .segment { cursor: pointer }
 #strip .segment:hover { filter: brightness(1.08) }
 #strip .selection, #strip line { pointer-events: none }
-.table-wrap { overflow-y: auto; margin-block: 14px 17px; max-height: 239px; scrollbar-width: thin }
+.table-wrap { overflow-y: auto; margin-block: 10px 14px; max-height: 247px; scrollbar-width: thin }
 table { width: 100%; border-spacing: 0; table-layout: fixed; font-size: 15px; font-variant-numeric: tabular-nums }
 thead { position: sticky; top: 0; z-index: 1; background: white; color: var(--muted); font-size: 13px }
 th, td { text-align: left; font-weight: 500; padding: 0 12px; overflow-wrap: anywhere }
@@ -91,7 +98,7 @@ thead th { padding-block: 6px 9px }
 th:first-child { width: 30% }
 tr > :nth-last-child(-n+2) { text-align: right; width: 15% }
 tbody tr { cursor: pointer }
-tbody tr > * { height: 46px; border-top: 1px solid #edf0ed }
+tbody tr > * { height: 42px; border-top: 1px solid #edf0ed }
 tbody tr:has(input:focus-visible) { outline-offset: -3px }
 tbody tr:hover { background: #f6f8f6 }
 tbody tr.active { background: color-mix(in srgb, var(--category) 8%, #fff) }
@@ -105,8 +112,16 @@ tbody label { display: inline-flex; align-items: center; gap: 11px; cursor: poin
 #section-title { font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px }
 #section-title::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--category) }
 #section-stats { font-size: 14px; color: var(--muted); margin-left: auto }
-#body { font: 20px/1.52 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; white-space: pre-wrap; margin: 10px 0 15px; color: #152e29 }
-#basis { font-size: 13px; color: var(--muted); padding-right: 76px; overflow-wrap: anywhere }
+#body { font: 20px/1.52 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; white-space: pre-wrap; margin: 9px 0; color: #152e29; max-height: 245px; overflow: auto }
+#basis { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
+.edited { font: 12px "Segoe UI", sans-serif; color: var(--green); display: inline-block; padding: 1px 5px; background: #e1f0e9; border-radius: 4px; margin-left: 5px }
+.annotation { font-size: 14px; margin-top: 13px; padding-right: 70px }
+.annotation button, .tools a, #forget { color: var(--green); font-size: 14px }
+.annotation button:hover, .tools a:hover, #forget:hover { text-decoration: underline; text-underline-offset: 3px }
+.tools { margin-top: 16px; gap: 19px; font-size: 14px; min-height: 30px }
+.tools a { margin-right: auto; font-weight: 600 }
+.tools button { gap: 5px }
+#saved { margin-top: 10px; font-size: 14px; background: #edf6f2; padding: 7px 10px; justify-content: space-between; border-radius: 6px }
 .pager { position: absolute; display: flex; bottom: 13px; right: 18px; gap: 6px }
 .pager button, #guide-close { width: 30px; height: 30px; border-radius: 6px; background: white; border: 1px solid #cedbd5; font-size: 13px }
 .pager button:not(:disabled):hover, #guide-close:hover { border-color: var(--green) }
@@ -121,7 +136,37 @@ dialog { border: 0; border-radius: 16px; color: var(--ink); padding: 26px 30px; 
 dialog::backdrop { background: #102c2766 }
 dialog h3 { font-size: 16px; margin-top: 18px }
 dialog p, dl { font-size: 14px; color: var(--muted); margin-top: 7px }
-#guide-close { margin-left: auto }
+#guide-close, [data-close], #targets { margin-left: auto }
+[data-close] { padding: 6px }
+#audit { margin-top: 24px; scroll-margin-top: 16px }
+#targets { font-size: 14px; color: var(--green); gap: 5px }
+.note { color: var(--muted); font-size: 14px; margin: 4px 0 19px }
+.audit-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px }
+.audit-grid > div { min-width: 0 }
+.note-item { padding: 15px 17px; background: #fffaef; border-radius: 10px; color: #704512 }
+.note-item.tip { color: #155c4e; background: #eff7f3 }
+.note-item + .note-item { margin-top: 12px }
+.audit-grid h3 { font-size: 16px }
+.note-item p { margin-top: 3px; font-size: 15px; line-height: 1.75 }
+.locations { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 112px; overflow: auto; padding: 4px; margin-inline: -4px }
+.locations button { border: 1px solid #102d2824; background: #ffffffbb; border-radius: 6px; padding: 3px 9px; font-size: 13px }
+.locations button:hover { background: white; text-decoration: underline }
+#comparison p { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; margin: 12px 0 4px }
+#comparison svg { display: block; width: 100%; height: 20px; border-radius: 4px }
+#summary { margin-top: 8px }
+.metric { display: grid; grid-template-columns: 1fr .7fr .85fr 1.2fr; gap: 5px; text-align: right; padding-block: 8px; font-variant-numeric: tabular-nums; font-size: 14px; overflow-wrap: anywhere }
+.metric:first-child { color: var(--muted); font-size: 13px }
+.metric + .metric { border-top: 1px solid var(--line) }
+.metric span:first-child { text-align: left }
+.metric:not(:first-child) span:first-child::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--category); border-radius: 3px; margin-right: 7px }
+.metric small { display: block; color: var(--muted) }
+#ranges { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: 10px; margin-top: 18px; font-size: 14px }
+#ranges span { color: var(--muted) }
+#ranges input { width: 100%; min-width: 0; border: 1px solid #cddad4; border-radius: 6px; padding: 7px 8px }
+#target-error { color: #9c3e26 }
+#target-form button[type=submit], #downloads > button { background: var(--green); color: white; border-radius: 7px }
+#target-form button[type=submit]:hover, #downloads > button:hover { background: #085846 }
+#downloads > button { padding: 10px; width: 100%; margin-top: 14px }
 .snippet { background: #eef5f0; border-radius: 6px; padding: 8px; color: var(--ink); font-family: var(--mono) }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 15px 0 }
 dt { font-weight: 600; color: var(--green) }
@@ -145,7 +190,9 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   .intro { min-height: unset; padding-block: 26px }
   .intro p { font-size: 15px; max-width: 21em; margin-top: 6px }
   .art { width: 40% }
-  .card { min-height: unset }
+  #editor, #reader { min-height: unset }
+  .audit-grid { grid-template-columns: minmax(0, 1fr); gap: 20px }
+  #audit { margin-top: 18px }
   textarea { min-height: 169px; font-size: 16px; line-height: 1.5 }
   #title { font-size: 16px }
   #editor label { margin: 14px 0 6px }
@@ -174,7 +221,10 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   #strip { height: 37px }
   table { font-size: 14px }
   th, td { padding-inline: 4px }
-  th:first-child { width: 29% }
+  th:first-child { width: 32% }
+  tr > :nth-last-child(2) { width: 15% }
+  tr > :last-child { width: 20% }
+  tbody td:last-child { white-space: nowrap }
   tbody label { gap: 5px; padding-left: 2px }
   .number { font-size: 12px; line-height: 23px; min-width: 24px }
   .original-label, #section-label { font-size: 11px }
@@ -185,6 +235,16 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   #body { font-size: 18px }
   #basis { font-size: 12px }
   .pager { right: 12px }
+  .tools { font-size: 13px; gap: 12px }
+  .tools a, #targets, #modes button { font-size: 13px }
+  .annotation { font-size: 13px; gap: 7px; padding-right: 0 }
+  .annotation button { font-size: 13px }
+  #detail { padding-bottom: 12px }
+  #detail .pager { position: static; margin-top: 9px; justify-content: flex-end }
+  .metric { font-size: 13px }
+  .metric:first-child { font-size: 12px }
+  .note-item { padding: 12px }
+  #ranges { grid-template-columns: .8fr 1fr 1fr; gap: 7px }
   footer { align-items: start; font-size: 12px }
   dialog { padding: 20px }
 }
@@ -195,5 +255,8 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   #totals { font-size: 12px }
   #totals i { margin-inline: 1px }
   .original-label { font-size: 10px }
-  tbody label { gap: 3px }
+  table { font-size: 13px }
+  tbody label { gap: 3px; padding-left: 0 }
+  .metric:first-child { font-size: 11px }
+  .edited { margin-left: 0; font-size: 10px }
 }

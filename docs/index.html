@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="粘贴英文医学摘要，生成按篇幅分段的 PaperDNA 色带。点击色块或用键盘选段，即可核对原始标签、正文、词数和占比。所有解析都在浏览器本地完成。">
-  <title>PaperDNA · 看见摘要的结构</title>
+  <meta name="description" content="在浏览器本地审核英文论文的摘要、全文章节和段落内部结构。用色带查看篇幅分配，手动标注写作功能，按可核对的规则给出修改建议。">
+  <title>PaperDNA · 论文结构审核</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
@@ -21,6 +21,9 @@
     <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 1 1 9 0v3M12 14.5v2"/></symbol>
     <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m3 6 2 2 3-4m4 2h9M3 13l2 2 3-4m4 2h9M4 20h2m6 0h9"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4"/><circle cx="9" cy="6" r="2.5"/><circle cx="15" cy="18" r="2.5"/></symbol>
   </svg>
   <header>
     <nav class="wrap" aria-label="主导航">
@@ -37,8 +40,8 @@
   <main class="wrap">
     <section class="intro" aria-labelledby="headline">
       <div>
-        <h1 id="headline">看见摘要的<em>结构</em></h1>
-        <p>粘贴英文医学摘要，点击色块或段号核对原文。</p>
+        <h1 id="headline">论文<em>结构审核</em></h1>
+        <p>粘贴英文稿件，查看篇幅分配，逐条核对修改建议。</p>
       </div>
       <div class="art" aria-hidden="true"><img src="helix.svg" alt=""></div>
     </section>
@@ -47,33 +50,42 @@
     <div class="workspace">
       <form id="editor" class="card" autocomplete="off" aria-labelledby="editor-heading">
         <div class="panel-head">
-          <h2 id="editor-heading"><svg class="icon" aria-hidden="true"><use href="#write"/></svg>输入摘要</h2>
+          <h2 id="editor-heading"><svg class="icon" aria-hidden="true"><use href="#write"/></svg>输入文稿</h2>
           <button id="example" type="button"><svg class="icon" aria-hidden="true"><use href="#flask"/></svg>使用示例</button>
+        </div>
+        <div id="modes" role="group" aria-label="审核层级">
+          <button type="button" data-mode="abstract" aria-pressed="true">摘要结构</button>
+          <button type="button" data-mode="paper" aria-pressed="false">全文章节</button>
+          <button type="button" data-mode="paragraph" aria-pressed="false">段落内部</button>
         </div>
         <label for="title">论文标题 <span>选填</span></label>
         <input id="title" type="text" placeholder="留空显示「摘要 A」" spellcheck="false">
-        <label for="abstract">英文摘要</label>
-        <textarea id="abstract" spellcheck="false" autocapitalize="off" aria-describedby="hint input-error" placeholder="在这里粘贴英文摘要…&#10;&#10;OBJECTIVE: ...&#10;METHODS: ...&#10;RESULTS: ...&#10;CONCLUSIONS: ..."></textarea>
-        <p id="input-error" role="alert" hidden>请粘贴摘要正文，仅有标题或段落标签无法统计。</p>
-        <p id="hint">每段另起一行，例如 <span lang="en">METHODS: We compared two groups.</span></p>
-        <div class="actions">
-          <button id="clear" type="button">清空</button>
-          <button id="generate" type="submit" disabled>生成色带<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <div class="input-head">
+          <label for="abstract" id="input-label">英文摘要</label>
+          <select id="split" aria-label="分区方式"></select>
         </div>
-        <p class="privacy"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>仅在本地浏览器解析，不上传摘要</p>
+        <textarea id="abstract" spellcheck="false" autocapitalize="off" aria-describedby="hint input-error" placeholder="在这里粘贴英文摘要…&#10;&#10;OBJECTIVE: ...&#10;METHODS: ...&#10;RESULTS: ...&#10;CONCLUSIONS: ..."></textarea>
+        <p id="input-error" role="alert" hidden>请粘贴正文，仅有标题或标签无法统计。</p>
+        <p id="hint"></p>
+        <div id="saved" hidden><span id="saved-name"></span><button id="forget" type="button">移除初稿</button></div>
+        <div class="actions">
+          <button id="clear" type="button" title="清空当前文稿和暂存的初稿">清空</button>
+          <button id="generate" type="submit" disabled>审核结构<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </div>
+        <p class="privacy"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>仅在浏览器本地处理，不上传文稿</p>
       </form>
 
       <section id="reader" class="card" aria-labelledby="reader-heading" tabindex="-1">
         <div class="panel-head">
-          <h2 id="reader-heading"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg>摘要结构</h2>
+          <h2 id="reader-heading"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg>结构分布</h2>
           <span id="demo-tag" hidden>虚构示例</span>
-          <p id="totals" hidden><b id="words"></b> 词 <i></i> <b id="count"></b> 段</p>
+          <p id="totals" hidden><b id="words"></b> 词 <i></i> <b id="count"></b> <span id="unit"></span></p>
         </div>
         <p id="status" class="sr-only" role="status"></p>
         <div id="empty">
           <svg class="icon" aria-hidden="true"><use href="#chart"/></svg>
           <h3 id="empty-title">等待输入</h3>
-          <p id="empty-text">粘贴一篇摘要，或使用虚构示例体验。</p>
+          <p id="empty-text">粘贴英文稿件，或使用虚构示例体验。</p>
         </div>
         <ul id="warnings" hidden></ul>
         <div id="result" hidden>
@@ -81,7 +93,7 @@
           <svg id="strip" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="色带按原文顺序排列，长度表示各段词数占比。可在下方表格选择段落。"></svg>
           <div class="table-wrap">
             <table aria-label="按段号选择原文">
-              <thead><tr><th scope="col">段落</th><th scope="col">原始标签</th><th scope="col">词数</th><th scope="col">占比</th></tr></thead>
+              <thead><tr><th scope="col" id="row-kind">段落</th><th scope="col">原始标签</th><th scope="col">词数</th><th scope="col">占比</th></tr></thead>
               <tbody id="rows"></tbody>
             </table>
           </div>
@@ -95,14 +107,42 @@
               <p id="body" lang="en" dir="auto"></p>
               <p id="basis"></p>
             </div>
+            <div class="annotation">
+              <label for="category">标注为</label><select id="category"></select>
+              <button id="revert" type="button" hidden>还原</button>
+              <button id="locate" type="button">定位原文</button>
+            </div>
             <div class="pager">
               <button type="button" id="previous" aria-label="上一段" title="上一段"><svg class="icon" aria-hidden="true"><use href="#next"/></svg></button>
               <button type="button" id="following" aria-label="下一段" title="下一段"><svg class="icon" aria-hidden="true"><use href="#next"/></svg></button>
             </div>
           </article>
+          <div class="tools">
+            <a id="jump" href="#audit"><svg class="icon" aria-hidden="true"><use href="#check"/></svg><span id="review-count"></span></a>
+            <button type="button" id="pin" title="保留篇幅数据，用于与下一次审核对比">暂存初稿</button>
+            <button type="button" id="export" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>导出</button>
+          </div>
         </div>
       </section>
     </div>
+    <section class="card" id="audit" aria-labelledby="audit-heading" tabindex="-1" hidden>
+      <div class="panel-head">
+        <h2 id="audit-heading"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>审核建议</h2>
+        <button type="button" id="targets" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#sliders"/></svg><span id="target-title">设置篇幅目标</span></button>
+      </div>
+      <p class="note">依据当前标注、排列顺序和自定目标生成。未标出某类内容时，请先核对原文。</p>
+      <div class="audit-grid">
+        <div id="suggestions"></div>
+        <div>
+          <h3 id="summary-title">类别汇总</h3>
+          <div id="comparison" hidden>
+            <p id="before"></p><svg id="before-strip" viewBox="0 0 1000 37" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <p id="after"></p><svg id="after-strip" viewBox="0 0 1000 37" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <div id="summary"></div>
+        </div>
+      </div>
+    </section>
   </main>
   <footer class="wrap">
     <p>色块长度表示词数占比，无法反映研究质量。</p>
@@ -114,15 +154,30 @@
       <h2 id="guide-title"><svg class="icon" aria-hidden="true"><use href="#book"/></svg>使用指南</h2>
       <button id="guide-close" type="button" aria-label="关闭指南" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
     </div>
-    <h3>1. 粘贴摘要</h3>
-    <p>标题单独填写。每段用英文标签开头，加半角或全角冒号。已知标签也可以单独占一行。没有标签的续行留在当前段。</p>
-    <p class="snippet" lang="en">METHODS: We compared two groups.</p>
+    <h3>1. 选择审核层级</h3>
+    <p>摘要按行首标签分段，全文按章节标题分区，段落按句切分。各层级的输入相互独立。分区不准时，请按需要换行并选择「逐行分区」。</p>
+    <p>英文标签后可加半角或全角冒号。当前层级可识别以下标签。</p>
     <dl id="labels"></dl>
-    <h3>2. 生成色带</h3>
-    <p>按空白分词，标题和标签不计入词数。色带保留段落顺序，同类段落各自显示。未标注的正文和未知标签归为「未分类」，请对照原文核实。</p>
-    <h3>3. 核对原文</h3>
-    <p>点击色块或表格行选段。键盘用户可按 Tab 进入段落表格，用方向键切换。修改输入后，请重新生成色带。</p>
-    <p>解析只在当前浏览器内进行。页面不会保存摘要，刷新前请自行保留原文。</p>
+    <h3>2. 查看色带，手动标注</h3>
+    <p>点击「审核结构」。按空白分词，标题和标签不计入词数。色块长度代表篇幅，灰色为未分类。点击色块或表格行，或按 Tab 进入表格后用方向键切换。通过「标注为」调整分类。</p>
+    <h3>3. 核对建议，比较修改</h3>
+    <p>点击建议旁的编号定位原文。可按投稿要求设置各类篇幅目标。「暂存初稿」保留当前结构数据，修改后再次审核即可对比。编辑后仅保留编号、标签和正文都未变的手动标注。</p>
+    <p>文稿仅保留在本页内存中。「清空」移除当前层级的文稿与初稿，刷新会清除全部内容。</p>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="target-form" autocomplete="off">
+      <div class="panel-head"><h2 id="settings-title">篇幅目标</h2><button type="button" data-close aria-label="关闭篇幅目标"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+      <p>按本次写作要求设置百分比，留空表示不限。每类按合计词数计算。</p>
+      <div id="ranges"></div>
+      <p id="target-error" role="alert" hidden></p>
+      <div class="actions"><button type="button" id="unset">全部清除</button><button type="submit">应用目标</button></div>
+    </form>
+  </dialog>
+  <dialog id="downloads" aria-labelledby="download-title">
+    <div class="panel-head"><h2 id="download-title">导出审核结果</h2><button type="button" data-close aria-label="关闭导出"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+    <p>文件包含标题和结构统计，不含正文。已暂存初稿时会附带对比。</p>
+    <button type="button" id="report">下载文本报告 (.txt)</button>
+    <button type="button" id="svg-export">下载色带图 (.svg)</button>
   </dialog>
 </body>
 </html>

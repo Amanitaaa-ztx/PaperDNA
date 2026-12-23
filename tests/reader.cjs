@@ -11,6 +11,8 @@ async function checkReader(page) {
   });
   await page.goto(url, {waitUntil: "networkidle"});
   const initialURL = page.url();
+  const ids = await page.locator("[id]").evaluateAll(nodes => nodes.map(el => el.id));
+  assert.equal(ids.length, new Set(ids).size, "every element id must be unique");
   const get = selector => page.locator(selector);
   const text = selector => get(selector).textContent();
   const input = get("#abstract");
@@ -154,6 +156,136 @@ async function checkReader(page) {
   assert.equal(await input.inputValue(), "");
   assert.equal(await title.inputValue(), "");
   assert.equal(await text("#warnings"), "");
+  await page.setViewportSize({width: 1280, height: 880});
+  const mode = key => get('[data-mode="' + key + '"]').click();
+  const mark = category => get("#category").selectOption(category);
+  const selection = () => input.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
+  await get("#example").click();
+  await get("#targets").click();
+  await get("[name=METHODS-min]").fill("35");
+  await get("[name=METHODS-max]").fill("25");
+  await get("#target-form [type=submit]").click();
+  assert.ok(await get("#target-error").isVisible());
+  await get("[name=METHODS-max]").fill("");
+  await get("[name=RESULTS-min]").fill("66");
+  await get("#target-form [type=submit]").click();
+  assert.match(await text("#target-error"), /100%/);
+  await get("[name=RESULTS-min]").fill("");
+  await get("#target-form [type=submit]").click();
+  assert.match(await text("#suggestions"), /方法占比低于目标/);
+  await get(".locations button[data-index='2']").first().click();
+  assert.equal(await selection(), sentences[1]);
+  await get("#pin").click();
+  assert.ok(await get("#saved").isVisible());
+  await input.fill("METHODS: We compared two groups.\nRESULTS: Both groups improved after two sessions.");
+  assert.ok(await get("#audit").isHidden());
+  assert.ok(await get("#export").isHidden());
+  await title.fill("A & B < C");
+  await generate();
+  assert.doesNotMatch(await text("#suggestions"), /方法占比低于目标/);
+  assert.equal(await get("#before-strip .segment").count(), 4);
+  assert.equal(await get("#after-strip .segment").count(), 2);
+  assert.match(await text("#summary"), /方法目标 35–100%30%40%\+10/);
+  assert.ok(await get("#comparison").isVisible());
+
+  for (const [button, extension] of [["report", "txt"], ["svg-export", "svg"]]) {
+    await get("#export").click();
+    const [file] = await Promise.all([page.waitForEvent("download"), get("#" + button).click()]);
+    assert.equal(file.suggestedFilename(), "paperdna-comparison." + extension);
+    const data = require("node:fs").readFileSync(await file.path(), "utf8");
+    assert.doesNotMatch(data, /We compared|Students received|Both groups/);
+    if (extension === "txt") {
+      assert.match(data, /A & B < C/);
+      assert.match(data, /10 个百分点/);
+    } else {
+      const svg = await page.evaluate(xml => {
+        const doc = new DOMParser().parseFromString(xml, "image/svg+xml");
+        return [doc.querySelectorAll("g.strip").length, doc.querySelector("title")?.textContent];
+      }, data);
+      assert.deepEqual(svg, [2, "Feedback in image reading → A & B < C"]);
+    }
+  }
+  console.log("PASS target bounds, source ranges, before/after and actual TXT + SVG downloads");
+
+  await mode("paper");
+  assert.equal(await text("#words"), "67");
+  assert.equal(await text("#count"), "5");
+  assert.ok(await get("#saved").isHidden());
+  assert.equal(await text("#target-title"), "设置篇幅目标");
+  await get("#example").click();
+  await select(3);
+  await get("#locate").click();
+  assert.equal(await selection(), await text("#body"));
+  await input.fill("## 1. Introduction\nOpening.\n2.1 Methods\nSame.\n3. Results\nSame.\nDiscussion: " + "discussion ".repeat(300) + "\nConclusions: End.");
+  await generate();
+  await select(3);
+  await get("#locate").click();
+  assert.equal(await input.evaluate(el => el.selectionStart === el.value.lastIndexOf("Same.")), true);
+  await select(5);
+  await get("#locate").click();
+  assert.equal(await selection(), "End.");
+  await page.waitForFunction(() => document.querySelector("#abstract").scrollTop > 0, null, {timeout: 2000});
+
+  await mode("paragraph");
+  assert.equal(await text("#words"), "37");
+  assert.equal(await text("#count"), "5");
+  await input.fill("Dr. Smith agrees. We measured 3.5 seconds. We repeated the task.");
+  await generate();
+  assert.equal(await text("#count"), "3");
+  assert.equal(await get("#suggestions article").count(), 1);
+  await mark("CLAIM");
+  await select(2);
+  await mark("EVIDENCE");
+  await select(3);
+  await mark("EXPLANATION");
+  assert.ok(await get("#warnings").isHidden());
+  assert.match(await text("#suggestions"), /证据对应到论点/);
+  assert.match(await text("#basis"), /手动标注/);
+  await input.fill("Dr. Smith agrees. We measured 3.5 seconds. Our timing varied.");
+  await generate();
+  await select(2);
+  assert.equal(await get("#category").inputValue(), "EVIDENCE");
+  await get("#revert").click();
+  assert.equal(await get("#category").inputValue(), "UNASSIGNED");
+  await select(3);
+  assert.equal(await get("#category").inputValue(), "UNASSIGNED");
+  await get("#split").selectOption("lines");
+  assert.equal(await text("#count"), "1");
+  assert.equal(await get("#category").inputValue(), "UNASSIGNED");
+  await input.fill("CLAIM: A.\nEVIDENCE: B. C.\nEXPLANATION: D.");
+  await generate();
+  assert.equal(await text("#count"), "3");
+  await get("#split").selectOption("auto");
+  assert.equal(await text("#count"), "4");
+  assert.match(await text("#summary"), /证据250%/);
+
+  await mode("abstract");
+  assert.equal(await title.inputValue(), "A & B < C");
+  assert.ok(await get("#comparison").isVisible());
+  await get("#forget").click();
+  assert.ok(await get("#comparison").isHidden());
+  assert.equal(await text("#before"), "");
+  await input.fill(sentences.join(" "));
+  await generate();
+  await get("#split").selectOption("sentences");
+  assert.equal(await text("#count"), "4");
+  await select(3);
+  await mark("RESULTS");
+  await get("#locate").click();
+  assert.equal(await selection(), sentences[2]);
+  await get("#pin").click();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({width, height: 830});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await get("#targets").click();
+    assert.ok(await get("#settings").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.keyboard.press("Escape");
+  }
+  await get("#clear").click();
+  assert.ok(await get("#saved").isHidden());
+  await noResult();
+  assert.equal(await text("#suggestions"), "");
+  console.log("PASS three independent modes, sentence/line boundaries, manual overrides, restore, clear and mobile layouts");
   assert.equal(page.url(), initialURL);
   assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
   assert.deepEqual(requests, []);

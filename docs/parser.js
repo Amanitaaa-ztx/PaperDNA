@@ -2,7 +2,7 @@
 // information separators. JavaScript's \s also treats a mid-text BOM as space.
 const space = /[\p{White_Space}\x1c-\x1f]/u;
 const spaces = /[\p{White_Space}\x1c-\x1f]+/gu;
-const lineBreak = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/u;
+const lineBreak = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/gu;
 
 function strip(value) {
   let start = 0, end = value.length;
@@ -12,27 +12,26 @@ function strip(value) {
 }
 
 function* textParts(text, labels) {
-  let label = null, category = null, lines = [];
-  for (const line of text.replace(/^\uFEFF/, "").split(lineBreak)) {
-    if (!lines.length && !strip(line)) continue;
+  let label = null, category = null, start = text.startsWith("\uFEFF") ? 1 : 0;
+  for (const match of text.matchAll(/[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]+/gu)) {
+    const offset = Math.max(start, match.index);
+    const line = text.slice(offset, match.index + match[0].length);
     const colon = line.search(/[:：]/);
     const heading = strip(colon < 0 ? line : line.slice(0, colon));
     const normalized = heading.replace(spaces, " ");
     const known = labels.get(normalized.toUpperCase());
     if (known || (colon >= 0 && /^[A-Z]+(?: [A-Z]+){0,4}$/.test(normalized))) {
-      if (label || lines.length) yield {label, category, lines};
+      if (label || strip(text.slice(start, offset))) yield {label, category, start, end: offset};
       label = heading;
       category = known;
-      lines = colon < 0 ? [] : [line.slice(colon + 1)];
-    } else {
-      lines.push(line);
+      start = offset + (colon < 0 ? line.length : colon + 1);
     }
   }
-  if (label || lines.length) yield {label, category, lines};
+  if (label || strip(text.slice(start))) yield {label, category, start, end: text.length};
 }
 
 /** Parse locally using the category table generated from src.parse.CATEGORIES. */
-export function parseText(text, {title = "", source = "paste"} = {}, categories) {
+export function parseText(text, {title = "", source = "paste", ranges = false} = {}, categories) {
   const labels = new Map();
   for (const [name, {aliases}] of Object.entries(categories)) {
     if (name === "UNASSIGNED") continue;
@@ -41,9 +40,10 @@ export function parseText(text, {title = "", source = "paste"} = {}, categories)
 
   const sections = [], warnings = [];
   let position = 0, word_count = 0;
-  for (const {label, category, lines} of textParts(text, labels)) {
+  for (const {label, category, start, end} of textParts(text, labels)) {
     position++;
-    const body = strip(lines.join("\n"));
+    const original = strip(text.slice(start, end));
+    const body = original.replace(lineBreak, "\n");
     if (!body) {
       warnings.push("输入第 " + position + " 段没有正文，已跳过。");
       continue;
@@ -60,6 +60,10 @@ export function parseText(text, {title = "", source = "paste"} = {}, categories)
       index, label, category: category || "UNASSIGNED",
       basis: category ? "Label" : "unassigned", text: body, words,
     });
+    if (ranges) {
+      const offset = text.indexOf(original, start);
+      Object.assign(sections.at(-1), {start: offset, end: offset + original.length});
+    }
   }
   if (!sections.length) warnings.push("没有可统计的正文。");
   return {title: strip(title) || "摘要 A", source, word_count, sections, warnings};

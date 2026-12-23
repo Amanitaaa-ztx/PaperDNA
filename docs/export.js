@@ -1,0 +1,174 @@
+// The exported files deliberately omit labels, manuscript text and UI state.
+const modes = {abstract: "摘要", paper: "全文", paragraph: "段落"};
+const units = {abstract: "段", paper: "部分", paragraph: "句"};
+const number = index => String(index).padStart(2, "0");
+const decimal = n => n.toFixed(1).replace(/\.0$/, "");
+const percent = share => decimal(share * 100) + "%";
+const count = draft => draft.word_count + " 词 · " + draft.sections.length + " " + units[draft.mode];
+const positions = (indices, mode) => indices?.length ? "第 " + indices.map(number).join("、") + " " + units[mode] : "";
+const metric = section => section.words + " 词 · " + section.percentage;
+
+function targetRange({min, max}) {
+  if (min == null && max == null) return "";
+  if (min == null) return "不超过 " + max + "%";
+  if (max == null) return "至少 " + min + "%";
+  return min + "%–" + max + "%";
+}
+
+function breakdown(draft, label) {
+  const lines = [
+    label + " · " + draft.title, modes[draft.mode] + " · " + count(draft),
+    "", "类别分布",
+  ];
+  for (const total of draft.totals) {
+    if (total.words) lines.push([
+      total.name ?? draft.categories[total.category].name, total.words + " 词",
+      percent(total.share), positions(total.indices, draft.mode),
+    ].join("  "));
+  }
+  lines.push("", "逐项明细");
+  for (const section of draft.sections) {
+    lines.push(number(section.index) + "  " + section.name + "  " + metric(section));
+  }
+  return lines;
+}
+
+function comparison(current, baseline) {
+  const before = new Map(baseline.totals.map(t => [t.category, t]));
+  const after = new Map(current.totals.map(t => [t.category, t]));
+  const sign = n => (n > 0 ? "+" : "") + n;
+  const value = t => t?.words ? t.words + " 词 / " + percent(t.share) : "未标出";
+  const lines = [
+    "修改前后对比（初稿 → 当前稿）",
+    count(baseline) + " → " + count(current) + "（" + sign(current.word_count - baseline.word_count) + " 词）",
+  ];
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const a = before.get(key), b = after.get(key);
+    if (!a?.words && !b?.words) continue;
+    const change = Number(decimal(((b?.share ?? 0) - (a?.share ?? 0)) * 100));
+    const name = b?.name ?? a?.name ?? (current.categories[key] ?? baseline.categories[key]).name;
+    lines.push(name + "  " + value(a) + " → " + value(b) + "（" + sign(change) + " 个百分点）");
+  }
+  return lines;
+}
+
+export function buildReport(current, baseline = null) {
+  const lines = ["PaperDNA · 结构审核报告", "", ...breakdown(current, "当前稿")];
+  lines.push("", "篇幅目标");
+  const targets = [];
+  for (const [key, bounds] of Object.entries(current.targets ?? {})) {
+    if (!bounds || !current.categories[key]) continue;
+    const range = targetRange(bounds);
+    if (range) targets.push(current.categories[key].name + "  " + range);
+  }
+  lines.push(...(targets.length ? targets : ["未设置"]), "", "结构建议");
+  if (!current.suggestions.length) lines.push("当前规则未发现需要提示的项目。");
+  for (const suggestion of current.suggestions) {
+    const where = positions(suggestion.indices, current.mode);
+    lines.push("• " + suggestion.title + (where ? "（" + where + "）" : ""), "  " + suggestion.message);
+  }
+  if (baseline) lines.push("", ...comparison(current, baseline), "", ...breakdown(baseline, "初稿"));
+  lines.push("", "本报告依据标签、词数和篇幅规则生成，仅供核对写作结构，不评价研究质量。");
+  return lines.join("\n") + "\n";
+}
+
+const svgNS = "http://www.w3.org/2000/svg";
+const font = 'Arial, "Microsoft YaHei", "PingFang SC", sans-serif';
+const ink = "#132E2B", muted = "#506460";
+const safeColor = color => /^#[0-9a-f]{6}$/i.test(color) ? color : "#89919C";
+
+function add(parent, tag, attrs, value) {
+  const node = parent.ownerDocument.createElementNS(svgNS, tag);
+  for (const [attr, v] of Object.entries(attrs)) node.setAttribute(attr, v);
+  // XML 1.0 cannot serialize NUL, isolated surrogates or most control characters.
+  if (value != null) node.textContent = String(value).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu, "�");
+  parent.append(node);
+  return node;
+}
+
+function text(parent, x, y, value, size, fill = ink, weight = 400) {
+  return add(parent, "text", {x, y, fill, "font-size": size, "font-weight": weight}, value);
+}
+
+// Keep titles intact. Prefer word boundaries and split oversized tokens as needed.
+function titleLines(title) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = "bold 28px " + font;
+  const fits = str => ctx.measureText(str).width <= 930;
+  const lines = [];
+  let line = "";
+  for (const word of title.split(/(?<=\s)/u)) {
+    if (line && !fits(line + word)) {
+      lines.push(line);
+      line = "";
+    }
+    if (fits(word)) {
+      line += word;
+    } else {
+      for (const char of word) {
+        if (!fits(line + char)) {
+          lines.push(line);
+          line = "";
+        }
+        line += char;
+      }
+    }
+  }
+  return [...lines, line];
+}
+
+function drawDraft(svg, draft, label, y) {
+  const group = add(svg, "g", {transform: "translate(48 " + y + ")"});
+  text(group, 0, 0, label + "  /  " + modes[draft.mode], 17, "#096959", 700);
+  text(group, 1000, 0, count(draft), 17, muted).setAttribute("text-anchor", "end");
+
+  const title = text(group, 0, 0, "", 28, ink, 700);
+  let offset = 6;
+  for (const line of titleLines(draft.title)) {
+    offset += 38;
+    add(title, "tspan", {x: 0, y: offset}, line);
+  }
+  offset += 24;
+  const strip = add(group, "g", {class: "strip", transform: "translate(0 " + offset + ")"});
+  const legend = add(group, "g", {class: "legend", transform: "translate(0 " + (offset + 64) + ")"});
+  let previousWidth = 0;
+  for (const [i, section] of draft.sections.entries()) {
+    const {start, end} = section.shape;
+    const width = end - start;
+    const fill = safeColor(section.color);
+    const name = number(section.index) + "  " + section.name;
+    const rect = add(strip, "rect", {class: "segment", x: start, y: 0, width, height: 38, fill});
+    add(rect, "title", {}, name + "  " + metric(section));
+    if (i) {
+      add(strip, "line", {
+        x1: start, x2: start, y1: 0, y2: 38, stroke: "white",
+        "stroke-width": Math.min(2, width / 4, previousWidth / 4),
+      });
+    }
+    previousWidth = width;
+    const x = (i % 4) * 250, top = Math.floor(i / 4) * 66;
+    add(legend, "rect", {x, y: top, width: 5, height: 44, rx: 2, fill});
+    text(legend, x + 17, top + 16, name, 17, ink, 700);
+    text(legend, x + 17, top + 41, metric(section), 16, muted);
+  }
+  return y + offset + 64 + Math.ceil(draft.sections.length / 4) * 66;
+}
+
+export function buildSVG(current, baseline = null) {
+  const svg = document.implementation.createDocument(svgNS, "svg", null).documentElement;
+  svg.setAttribute("font-family", font);
+  svg.setAttribute("role", "img");
+  add(svg, "title", {}, baseline ? baseline.title + " → " + current.title : current.title);
+  add(svg, "rect", {width: "100%", height: "100%", fill: "#FFFFFF"});
+  let y = 48;
+  if (baseline) {
+    y = drawDraft(svg, baseline, "初稿", y) + 12;
+    add(svg, "line", {x1: 48, x2: 1048, y1: y, y2: y, stroke: "#D7E2DF"});
+    y += 48;
+  }
+  const height = drawDraft(svg, current, "当前稿", y) + 18;
+  svg.setAttribute("width", 1096);
+  svg.setAttribute("height", height);
+  svg.setAttribute("viewBox", "0 0 1096 " + height);
+  return new XMLSerializer().serializeToString(svg);
+}

@@ -1,0 +1,138 @@
+"""Exercise the browser's local review rules without a web server."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+from src.parse import CATEGORIES, parse_text
+
+
+ROOT = Path(__file__).resolve().parents[1]
+NAMES = {
+    **{key: info.name for key, info in CATEGORIES.items()},
+    "ABSTRACT": "摘要", "INTRODUCTION": "引言", "DISCUSSION": "讨论",
+    "TOPIC": "主题句", "CLAIM": "论点", "EVIDENCE": "证据",
+    "EXPLANATION": "解释", "TRANSITION": "过渡", "SUMMARY": "总结", "OTHER": "其他",
+}
+
+
+@pytest.fixture(scope="module")
+def run():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("需要 Node.js 才能检查浏览器结构审核")
+    harness = """
+        import {readFileSync} from 'node:fs';
+        const code = readFileSync('docs/review.js').toString('base64');
+        const {summarize, review} = await import('data:text/javascript;base64,' + code);
+        const {mode, sections, categories, targets} = JSON.parse(readFileSync(0, 'utf8'));
+        sections.forEach(Object.freeze);
+        Object.freeze(sections);
+        const summary = summarize(sections);
+        const notes = review(mode, sections, categories, targets);
+        process.stdout.write(JSON.stringify({summary, notes}));
+    """
+
+    def evaluate(sections, mode="abstract", **targets):
+        data = {
+            "mode": mode,
+            "sections": sections,
+            "categories": {key: {"name": name} for key, name in NAMES.items()},
+            "targets": targets,
+        }
+        completed = subprocess.run(
+            [node, "--input-type=module", "-e", harness],
+            cwd=ROOT, input=json.dumps(data), capture_output=True, encoding="utf-8", timeout=15,
+        )
+        assert completed.returncode == 0, completed.stderr
+        result = json.loads(completed.stdout)
+        for note in result["notes"]:
+            assert note["kind"] in {"check", "tip"}
+            assert note["title"] and note["message"]
+            assert note["indices"] == sorted(set(note["indices"]))
+            assert all(1 <= index <= len(sections) for index in note["indices"])
+        return result["summary"], result["notes"]
+
+    return evaluate
+
+
+def units(*keys):
+    return [{"index": i, "category": key, "words": 1} for i, key in enumerate(keys, 1)]
+
+
+def test_empty_and_unassigned_do_not_trigger_missing_category_lists(run):
+    assert run([]) == ([], [])
+    _, notes = run(units("UNASSIGNED", "UNASSIGNED"), "paper", METHODS={"min": 15})
+    note, = notes
+    assert note["indices"] == [1, 2]
+    assert "手动标注" in note["message"]
+
+
+def test_group_by_current_annotation_and_ignore_original_prose(run):
+    sections = parse_text("RESULTS: Two words.\nAIM: One.\nLIMITS: Four more words here.")["sections"]
+    _, notes = run(sections)
+    assert notes[0]["indices"] == [3]
+    sections[-1]["category"] = "RESULTS"
+    summary, notes = run(sections)
+    assert summary == [
+        {"category": "RESULTS", "indices": [1, 3], "words": 6, "share": 6 / 7},
+        {"category": "OBJECTIVE", "indices": [2], "words": 1, "share": 1 / 7},
+    ]
+    assert not any("未分类" in n["title"] for n in notes)
+    assert any("分散" in n["title"] and n["indices"] == [1, 3] for n in notes)
+    assert any("顺序" in n["title"] and n["indices"] == [1, 2] for n in notes)
+    assert run([{**s, "text": "Different.", "label": None} for s in sections]) == (summary, notes)
+
+
+@pytest.mark.parametrize(("mode", "keys", "pair", "unit"), [
+    ("abstract", ["OBJECTIVE", "METHODS", "RESULTS", "CONCLUSIONS"], [3, 4], "段"),
+    ("paper", ["INTRODUCTION", "METHODS", "RESULTS", "DISCUSSION"], [3, 4], "部分"),
+    ("paragraph", ["TOPIC", "CLAIM", "EVIDENCE", "EXPLANATION"], [2, 3], "句"),
+])
+def test_standard_structure_has_an_actionable_pair_without_a_score(run, mode, keys, pair, unit):
+    _, notes = run(units(*keys), mode)
+    tip, = notes
+    assert tip["kind"] == "tip"
+    assert tip["indices"] == pair
+    assert unit in tip["message"] and "？" in tip["message"]
+
+
+def test_adjacent_repetitions_and_missing_labels_are_grouped(run):
+    _, notes = run(units("CLAIM", "CLAIM", "CLAIM"), "paragraph")
+    missing, repeated = notes
+    assert "未单独标出" in missing["message"] and missing["indices"] == []
+    assert "连续" in repeated["title"] and repeated["indices"] == [1, 2, 3]
+
+
+def test_short_comparison_example_still_has_a_locatable_suggestion(run):
+    sample = (ROOT / "examples" / "comparison.txt").read_text(encoding="utf-8")
+    _, notes = run(parse_text(sample)["sections"])
+    assert any(n["kind"] == "tip" and n["indices"] == [1, 2] for n in notes)
+
+
+def test_target_precision_applies_to_aggregate_before_display_rounding(run):
+    _, notes = run(
+        units("METHODS", "RESULTS", "METHODS"), METHODS={"min": 66.7, "max": None},
+        RESULTS={"min": None, "max": 33.3}, OBJECTIVE={"min": 5},
+    )
+    low, high, absent = notes[:3]
+    assert low["indices"] == [1, 3] and "低于" in low["title"] and "66.7%" in low["message"]
+    assert high["indices"] == [2] and "高于" in high["title"] and "33.3%" in high["message"]
+    assert absent["indices"] == [] and "未标出" in absent["message"]
+    assert sum("目的" in n["message"] for n in notes) == 1
+
+
+def test_target_limits_inclusive_and_invalid_ranges_ignored(run):
+    sections = parse_text("METHODS: " + "a " * 29 + "\nRESULTS: " + "b " * 71)["sections"]
+    baseline = run(sections)
+    assert run(
+        sections, METHODS={"min": 29, "max": 29}, RESULTS={"min": 71, "max": 71},
+        OBJECTIVE={"min": 0, "max": 0}, BACKGROUND={"min": None, "max": None},
+    ) == baseline
+    assert run(
+        sections, METHODS={"min": 40, "max": 25}, RESULTS={"min": 120},
+        UNKNOWN={"min": 15}, OBJECTIVE={"max": -1},
+    ) == baseline
