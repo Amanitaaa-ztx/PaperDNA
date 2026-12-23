@@ -12,7 +12,7 @@ export const modes = {
       title: "Hints and image recall",
       text: "Little is known about the effect of hints on image review. We aimed to assess whether hints improve recall. We recruited 120 students. Accuracy increased by 12%. These findings suggest that hints may help students remember details.",
     },
-    hint: "有标签时按标签分段，无标签时逐句识别写作功能。",
+    hint: "有标签时按标签分段，无标签时逐句识别。",
     placeholder: "粘贴英文摘要，可直接使用无标签的原文…\n\nWe aimed to assess whether…\nWe recruited…",
   },
   paper: {

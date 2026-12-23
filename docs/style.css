@@ -218,7 +218,7 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
 @media (max-width: 580px) {
   .art { display: none }
   h1 { font-size: 30px }
-  .intro p { max-width: none; font-size: 14px; text-wrap: pretty }
+  .intro p { max-width: none; font-size: 14px; word-break: keep-all; text-wrap: balance }
   .intro { padding-block: 22px }
   .github { padding-left: 0; border: none }
   .github span, .github .icon { display: none }
@@ -273,6 +273,7 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   #totals i { margin-inline: 1px }
   .original-label { font-size: 10px }
   table { font-size: 13px }
+  thead { font-size: 12px }
   tbody label { gap: 3px; padding-left: 0 }
   .metric:first-child { font-size: 11px }
   .edited, .source, .confidence { font-size: 11px }

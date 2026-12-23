@@ -55,6 +55,11 @@ async function checkReader(page) {
   assert.equal(await text("#words"), "37");
   assert.equal(await text("#count"), "5");
   assert.match(await text("#basis"), /自动识别/);
+  for (const width of [320, 360, 390, 880, 1440]) {
+    await fitsScreen(width);
+    assert.ok(await get(".table-wrap").evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+      "all five demo rows should fit at " + width);
+  }
 
   // Block any request after page load. Parsing and navigation must still work.
   const requests = [];
