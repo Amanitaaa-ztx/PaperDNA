@@ -101,6 +101,15 @@ function* sentences(text, start, end) {
   if (cursor < body.length) yield trimRange(text, start + cursor, end);
 }
 
+function unit(text, {start, end}) {
+  const body = text.slice(start, end);
+  return {start, end, text: body, words: body.split(spaces).length};
+}
+
+export function* sentenceUnits(text, {start, end}) {
+  for (const range of sentences(text, start, end)) yield unit(text, range);
+}
+
 /** Split papers into chapters, paragraphs into sentences, or any mode by line. */
 export function parseUnits(text, {mode, title = "", source = "paste", split = "auto"}, categories) {
   const labels = new Map();
@@ -117,17 +126,15 @@ export function parseUnits(text, {mode, title = "", source = "paste", split = "a
       warnings.push("「" + block.label + "」没有正文，已跳过。");
       continue;
     }
-    const ranges = mode === "paragraph" && !manual
-      ? sentences(text, start, end) : [{start, end}];
-    for (const range of ranges) {
-      const body = text.slice(range.start, range.end);
-      const words = body.split(spaces).length;
-      word_count += words;
+    const parts = mode === "paragraph" && !manual
+      ? sentenceUnits(text, {start, end}) : [unit(text, {start, end})];
+    for (const part of parts) {
+      word_count += part.words;
       sections.push({
         index: sections.length + 1,
         label: block.label, category: block.category ?? "UNASSIGNED",
         basis: block.category ? "Label" : "unassigned",
-        text: body, words, ...range,
+        ...part,
       });
     }
   }

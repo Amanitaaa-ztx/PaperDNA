@@ -31,7 +31,7 @@ function* textParts(text, labels) {
 }
 
 /** Parse locally using the category table generated from src.parse.CATEGORIES. */
-export function parseText(text, {title = "", source = "paste", ranges = false} = {}, categories) {
+export function parseText(text, {title = "", source = "paste", ranges = false, warnUnassigned = true} = {}, categories) {
   const labels = new Map();
   for (const [name, {aliases}] of Object.entries(categories)) {
     if (name === "UNASSIGNED") continue;
@@ -49,7 +49,7 @@ export function parseText(text, {title = "", source = "paste", ranges = false} =
       continue;
     }
     const index = sections.length + 1;
-    if (!category) {
+    if (!category && warnUnassigned) {
       warnings.push(label
         ? "第 " + index + " 段标签「" + label + "」未知，保留为未分类。"
         : "第 " + index + " 段无可用标签，保留为未分类，请检查格式。");

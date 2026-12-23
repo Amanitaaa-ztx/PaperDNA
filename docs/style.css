@@ -53,12 +53,15 @@ h1 em { color: var(--green); font-style: normal }
 .panel-head { gap: 12px; min-height: 34px }
 h2 { font-size: 20px; line-height: 1.4; gap: 10px }
 h2 .icon { color: var(--green); width: 22px; height: 22px }
-#editor { display: flex; flex-direction: column; min-height: 630px }
+#editor { display: flex; flex-direction: column; min-height: 704px }
 #modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; background: #eff3ef; border-radius: 9px; padding: 4px; margin-top: 17px }
 #modes button { padding: 7px 0; border-radius: 6px; color: var(--muted); font-size: 14px }
 #modes button[aria-pressed=true] { background: white; color: var(--green); font-weight: 600; box-shadow: 0 1px 4px #183e3326 }
-#example { margin-left: auto; padding: 5px 11px; color: var(--green); background: #edf6f2; border-radius: 7px; font-size: 14px; font-weight: 500; gap: 5px }
-#example:hover { background: #dfeee7 }
+#editor .panel-head { flex-wrap: wrap }
+.samples { display: flex; margin-left: auto; gap: 5px; font-size: 14px; color: var(--green) }
+.samples button { padding: 5px 9px; border-radius: 7px; font-weight: 500; gap: 4px }
+#smart-example { background: #edf6f2 }
+.samples button:hover, #smart-example:hover { background: #dfeee7 }
 #editor label { margin: 17px 0 8px; font-size: 15px; font-weight: 600 }
 .input-head, .annotation, .tools, #saved { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .input-head { justify-content: space-between; margin: 16px 0 9px }
@@ -114,7 +117,14 @@ tbody label { display: inline-flex; align-items: center; gap: 11px; cursor: poin
 #section-stats { font-size: 14px; color: var(--muted); margin-left: auto }
 #body { font: 20px/1.52 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; white-space: pre-wrap; margin: 9px 0; color: #152e29; max-height: 245px; overflow: auto }
 #basis { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
-.edited { font: 12px "Segoe UI", sans-serif; color: var(--green); display: inline-block; padding: 1px 5px; background: #e1f0e9; border-radius: 4px; margin-left: 5px }
+.source { font-size: 13px; color: var(--muted) }
+.basis-head { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px }
+#basis p { margin-top: 4px }
+#body mark { color: inherit; background: color-mix(in srgb, var(--category) 16%, white); border-bottom: 1px solid var(--category) }
+.edited, .confidence { font: 600 12px/1.55 "Segoe UI", sans-serif; color: #075c4c; display: inline-block; padding: 1px 6px; background: #e1f0e9; border-radius: 4px }
+.confidence[data-level=中] { color: #235985; background: #e5eff9 }
+.confidence[data-level=低] { color: #814a11; background: #fff0cc }
+.source .confidence { margin-left: 7px }
 .annotation { font-size: 14px; margin-top: 13px; padding-right: 70px }
 .annotation button, .tools a, #forget { color: var(--green); font-size: 14px }
 .annotation button:hover, .tools a:hover, #forget:hover { text-decoration: underline; text-underline-offset: 3px }
@@ -180,6 +190,11 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   tbody label { gap: 8px }
   tr > :nth-last-child(-n+2) { width: 17% }
 }
+@media (min-width: 861px) and (max-width: 980px) {
+  .samples { gap: 2px; font-size: 13px }
+  .samples button { padding-inline: 5px }
+  .samples .icon { display: none }
+}
 @media (max-width: 860px) {
   .wrap { width: min(92%, 650px) }
   nav { height: 61px; gap: 18px; font-size: 14px }
@@ -203,7 +218,7 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
 @media (max-width: 580px) {
   .art { display: none }
   h1 { font-size: 30px }
-  .intro p { max-width: none; font-size: 14px; text-wrap: balance }
+  .intro p { max-width: none; font-size: 14px; text-wrap: pretty }
   .intro { padding-block: 22px }
   .github { padding-left: 0; border: none }
   .github span, .github .icon { display: none }
@@ -211,7 +226,9 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   .panel-head { gap: 8px }
   h2 { font-size: 18px; gap: 7px }
   h2 .icon { width: 19px; height: 19px }
-  #example { font-size: 13px }
+  .samples { gap: 2px; font-size: 13px }
+  .samples button { padding-inline: 6px }
+  .samples .icon { display: none }
   #hint { font-size: 12px }
   #paper-title { font-size: 21px; margin-top: 12px }
   #demo-tag { padding-inline: 5px; font-size: 11px }
@@ -258,5 +275,9 @@ dd { font: 13px/1.7 var(--mono); overflow-wrap: anywhere }
   table { font-size: 13px }
   tbody label { gap: 3px; padding-left: 0 }
   .metric:first-child { font-size: 11px }
-  .edited { margin-left: 0; font-size: 10px }
+  .edited, .source, .confidence { font-size: 11px }
+  .edited, .confidence { padding-inline: 4px }
+  .source .confidence { margin-left: 3px }
+  .samples { font-size: 12px }
+  .samples button { padding-inline: 4px }
 }

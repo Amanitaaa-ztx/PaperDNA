@@ -73,6 +73,12 @@ export function review(mode, sections, categories, targets = {}) {
     if (groups.length === 1) return notes;
   }
 
+  const uncertain = sections.filter(s => s.basis === "heuristic" && s.confidence === "低");
+  if (uncertain.length) {
+    add("核对低置信度分类", "有 " + uncertain.length + " 处自动分类的线索较弱或存在其他可能。请对照原文确认或修改分类。",
+      uncertain.map(s => s.index));
+  }
+
   const total = groups.reduce((sum, group) => sum + group.words, 0);
   const missingTargets = new Set();
   for (const [key, bounds] of Object.entries(targets)) {

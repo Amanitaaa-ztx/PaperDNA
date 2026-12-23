@@ -17,6 +17,8 @@ async function checkReader(page) {
   const text = selector => get(selector).textContent();
   const input = get("#abstract");
   const title = get("#title");
+  const split = get("#split");
+  const category = get("#category");
   const generate = () => get("#generate").click();
   const select = index => get('#strip [data-index="' + index + '"]').click();
   const widths = () => get("#strip .segment").evaluateAll(nodes =>
@@ -36,11 +38,23 @@ async function checkReader(page) {
     assert.equal(await text("#body"), "");
     assert.equal(await text("#paper-title"), "");
   };
+  const download = async (button, filename) => {
+    await get("#export").click();
+    const [file] = await Promise.all([page.waitForEvent("download"), get("#" + button).click()]);
+    assert.equal(file.suggestedFilename(), filename);
+    return require("node:fs").readFileSync(await file.path(), "utf8");
+  };
+  const fitsScreen = async width => {
+    await page.setViewportSize({width, height: 850});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      [...document.querySelectorAll(".card,#paper-title,#body,#basis,.table-wrap")].every(el =>
+        el.scrollWidth <= el.clientWidth + 1)), "horizontal overflow at " + width);
+  };
 
   assert.equal(await input.inputValue(), "");
-  assert.equal(await text("#words"), "20");
-  assert.equal(await text("#count"), "4");
-  assert.deepEqual(await widths(), [300, 300, 200, 200]);
+  assert.equal(await text("#words"), "37");
+  assert.equal(await text("#count"), "5");
+  assert.match(await text("#basis"), /自动识别/);
 
   // Block any request after page load. Parsing and navigation must still work.
   const requests = [];
@@ -56,6 +70,9 @@ async function checkReader(page) {
   assert.ok(await get("#guide").isHidden());
 
   await get("#example").click();
+  assert.equal(await text("#words"), "20");
+  assert.equal(await text("#count"), "4");
+  assert.deepEqual(await widths(), [300, 300, 200, 200]);
   assert.match(await input.inputValue(), /^OBJECTIVE: We studied/);
   assert.ok(await get("#demo-tag").isVisible());
   const sentences = [
@@ -100,12 +117,17 @@ async function checkReader(page) {
   assert.deepEqual(await widths(), [400, 600]);
   assert.equal(await text("#words"), "10");
 
+  await split.selectOption("labels");
   await input.fill("First line.\nSecond line.");
   await generate();
   await active(1, "First line.\nSecond line.");
   assert.equal(await get(".segment").getAttribute("fill"), "#89919C");
   assert.match(await text("#warnings"), /未分类/);
   assert.match(await text("#basis"), /unassigned/);
+  await split.selectOption("auto");
+  assert.equal(await text("#count"), "2");
+  await active(1, "First line.");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
   await input.fill("AIM:\nLIMITATIONS: Time.\nMETHODS: Test.");
   await generate();
   await active(1, "Time.");
@@ -143,12 +165,7 @@ async function checkReader(page) {
   assert.ok(await get(".table-wrap").evaluate(el => el.scrollTop > 0));
   await input.fill("METHODS: " + "X".repeat(320) + "\nRESULTS: Short.\nLIMITATIONS: Query.");
   await generate();
-  for (const width of [1440, 1024, 880, 768, 390, 320]) {
-    await page.setViewportSize({width, height: 850});
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-      [...document.querySelectorAll(".card,#paper-title,#body,.table-wrap")].every(el =>
-        el.scrollWidth <= el.clientWidth + 1)), "horizontal overflow at " + width);
-  }
+  for (const width of [1440, 1024, 880, 768, 390, 320]) await fitsScreen(width);
   await select(2);
   await active(2, "Short.");
   await get("#clear").click();
@@ -158,7 +175,7 @@ async function checkReader(page) {
   assert.equal(await text("#warnings"), "");
   await page.setViewportSize({width: 1280, height: 880});
   const mode = key => get('[data-mode="' + key + '"]').click();
-  const mark = category => get("#category").selectOption(category);
+  const mark = key => category.selectOption(key);
   const selection = () => input.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
   await get("#example").click();
   await get("#targets").click();
@@ -189,10 +206,7 @@ async function checkReader(page) {
   assert.ok(await get("#comparison").isVisible());
 
   for (const [button, extension] of [["report", "txt"], ["svg-export", "svg"]]) {
-    await get("#export").click();
-    const [file] = await Promise.all([page.waitForEvent("download"), get("#" + button).click()]);
-    assert.equal(file.suggestedFilename(), "paperdna-comparison." + extension);
-    const data = require("node:fs").readFileSync(await file.path(), "utf8");
+    const data = await download(button, "paperdna-comparison." + extension);
     assert.doesNotMatch(data, /We compared|Students received|Both groups/);
     if (extension === "txt") {
       assert.match(data, /A & B < C/);
@@ -208,11 +222,12 @@ async function checkReader(page) {
   console.log("PASS target bounds, source ranges, before/after and actual TXT + SVG downloads");
 
   await mode("paper");
-  assert.equal(await text("#words"), "67");
+  assert.equal(await text("#words"), "40");
   assert.equal(await text("#count"), "5");
   assert.ok(await get("#saved").isHidden());
   assert.equal(await text("#target-title"), "设置篇幅目标");
   await get("#example").click();
+  assert.equal(await text("#words"), "67");
   await select(3);
   await get("#locate").click();
   assert.equal(await selection(), await text("#body"));
@@ -227,9 +242,11 @@ async function checkReader(page) {
   await page.waitForFunction(() => document.querySelector("#abstract").scrollTop > 0, null, {timeout: 2000});
 
   await mode("paragraph");
+  assert.equal(await text("#words"), "33");
+  await get("#example").click();
   assert.equal(await text("#words"), "37");
   assert.equal(await text("#count"), "5");
-  await input.fill("Dr. Smith agrees. We measured 3.5 seconds. We repeated the task.");
+  await input.fill("Dr. Smith agrees. It lasted 3.5 seconds. There was a note.");
   await generate();
   assert.equal(await text("#count"), "3");
   assert.equal(await get("#suggestions article").count(), 1);
@@ -241,21 +258,21 @@ async function checkReader(page) {
   assert.ok(await get("#warnings").isHidden());
   assert.match(await text("#suggestions"), /证据对应到论点/);
   assert.match(await text("#basis"), /手动标注/);
-  await input.fill("Dr. Smith agrees. We measured 3.5 seconds. Our timing varied.");
+  await input.fill("Dr. Smith agrees. It lasted 3.5 seconds. Our timing varied.");
   await generate();
   await select(2);
-  assert.equal(await get("#category").inputValue(), "EVIDENCE");
+  assert.equal(await category.inputValue(), "EVIDENCE");
   await get("#revert").click();
-  assert.equal(await get("#category").inputValue(), "UNASSIGNED");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
   await select(3);
-  assert.equal(await get("#category").inputValue(), "UNASSIGNED");
-  await get("#split").selectOption("lines");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
+  await split.selectOption("lines");
   assert.equal(await text("#count"), "1");
-  assert.equal(await get("#category").inputValue(), "UNASSIGNED");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
   await input.fill("CLAIM: A.\nEVIDENCE: B. C.\nEXPLANATION: D.");
   await generate();
   assert.equal(await text("#count"), "3");
-  await get("#split").selectOption("auto");
+  await split.selectOption("auto");
   assert.equal(await text("#count"), "4");
   assert.match(await text("#summary"), /证据250%/);
 
@@ -267,7 +284,7 @@ async function checkReader(page) {
   assert.equal(await text("#before"), "");
   await input.fill(sentences.join(" "));
   await generate();
-  await get("#split").selectOption("sentences");
+  await split.selectOption("sentences");
   assert.equal(await text("#count"), "4");
   await select(3);
   await mark("RESULTS");
@@ -286,6 +303,156 @@ async function checkReader(page) {
   await noResult();
   assert.equal(await text("#suggestions"), "");
   console.log("PASS three independent modes, sentence/line boundaries, manual overrides, restore, clear and mobile layouts");
+
+  // Check the inference path separately from the labelled examples above.
+  const smartExample = async () => {
+    await get("#smart-example").click();
+    assert.equal(await split.inputValue(), "auto");
+    assert.ok(await get("#demo-tag").isVisible());
+    assert.ok(await input.inputValue());
+    assert.match(await text("#rows"), /自动/);
+  };
+  const checkRoles = async (expected, originals) => {
+    assert.equal(await text("#count"), String(expected.length));
+    for (const [i, role] of expected.entries()) {
+      await select(i + 1);
+      assert.equal(await category.inputValue(), role);
+      assert.match(await text("#rows .active"), /自动/);
+      assert.match(await text("#rows .active"), /高|中|低/);
+      assert.match(await text("#basis"), /自动识别/);
+      if (originals) {
+        await active(i + 1, originals[i]);
+        await get("#locate").click();
+        assert.equal(await selection(), originals[i]);
+      }
+    }
+  };
+  await page.setViewportSize({width: 1280, height: 880});
+  const abstractRoles = ["BACKGROUND", "OBJECTIVE", "METHODS", "RESULTS", "CONCLUSIONS"];
+  await smartExample();
+  await checkRoles(abstractRoles);
+  const prose = [
+    "Little is known about feedback.",
+    "We aimed to assess its effect.",
+    "We recruited 120 students.",
+    "Accuracy increased by 12%.",
+    "These findings suggest that hints may help.",
+  ];
+  await title.fill("Feedback study");
+  await input.fill(prose.join(" "));
+  await generate();
+  await checkRoles(abstractRoles, prose);
+  await split.selectOption("labels");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
+  assert.equal(await text("#count"), "1");
+  await active(1, prose.join(" "));
+  await split.selectOption("auto");
+  await select(3);
+  const originalBasis = await text("#basis");
+  assert.match(originalBasis, /自动识别/);
+  assert.match(originalBasis, /高|中|低/);
+  assert.match(originalBasis, /We recruited/i);
+  assert.deepEqual(await get("#body mark").allTextContents(), ["We recruited", "120 students"]);
+  const originalShares = await text("#summary");
+  const originalStats = await text("#section-stats");
+  await mark("RESULTS");
+  assert.match(await text("#basis"), /手动标注/);
+  assert.match(await text("#basis"), /方法/);
+  assert.notEqual(await text("#summary"), originalShares);
+  await get("#revert").click();
+  assert.equal(await category.inputValue(), "METHODS");
+  assert.equal(await text("#basis"), originalBasis);
+  assert.equal(await text("#section-stats"), originalStats);
+  assert.equal(await text("#summary"), originalShares);
+  await get("#locate").click();
+  assert.equal(await selection(), prose[2]);
+  assert.equal(await input.evaluate(el => el.selectionStart), prose.join(" ").indexOf(prose[2]));
+
+  await get("#confirm").click();
+  assert.equal(await category.inputValue(), "METHODS");
+  assert.match(await text("#basis"), /手动标注/);
+  await get("#revert").click();
+  assert.equal(await text("#basis"), originalBasis);
+  for (const width of [390, 320]) await fitsScreen(width);
+  const report = await download("report", "paperdna.txt");
+  assert.match(report, /(?:自动|置信)[^\n]{0,20}[高中低]/);
+  assert.doesNotMatch(report, /Little is known|We aimed|We recruited|Accuracy increased|These findings/i);
+  console.log("PASS English abstract demo, confidence, evidence, manual override, confirmation, undo and private TXT");
+
+  await input.fill("It was a day. We aimed to assess its effect and we recruited 120 students.");
+  await generate();
+  assert.equal(await text("#count"), "2");
+  for (const i of [1, 2]) {
+    await select(i);
+    assert.equal(await category.inputValue(), "UNASSIGNED");
+  }
+  assert.match(await text("#basis"), /冲突/);
+  assert.match(await text("#basis"), /We aimed to/);
+  assert.match(await text("#basis"), /we recruited/);
+  await input.fill("Accuracy was 92%. We used a dataset.");
+  await generate();
+  assert.match(await text("#basis"), /置信度低/);
+  assert.match(await text("#suggestions"), /低置信度/);
+  await get("#confirm").click();
+  assert.doesNotMatch(await text("#suggestions"), /低置信度/);
+  await input.fill("Accuracy was 92%. We used a larger dataset.");
+  await generate();
+  assert.match(await text("#basis"), /手动标注/);
+  await get("#revert").click();
+  assert.match(await text("#suggestions"), /低置信度/);
+  await mark("UNASSIGNED");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
+  assert.doesNotMatch(await text("#suggestions"), /低置信度/);
+  await input.fill("Accuracy was 93%. We used a larger dataset.");
+  await generate();
+  assert.equal(await category.inputValue(), "RESULTS");
+  assert.match(await text("#basis"), /自动识别/);
+  await input.fill("We aimed to test whether <i>scores</i> were higher.");
+  await generate();
+  await active(1, await input.inputValue());
+  assert.equal(await get("#body i").count(), 0);
+  await input.fill("LIMITATIONS: We recruited 120 students.\nRESULTS: We recruited 120 students.");
+  await generate();
+  assert.equal(await text("#section-label"), "LIMITATIONS");
+  assert.equal(await category.inputValue(), "UNASSIGNED");
+  await select(2);
+  assert.equal(await category.inputValue(), "RESULTS");
+  assert.match(await text("#basis"), /Label/);
+  await get("#locate").click();
+  assert.equal(await input.evaluate(el => el.selectionStart), (await input.inputValue()).lastIndexOf(prose[2]));
+  await get("#clear").click();
+
+  await mode("paper");
+  await smartExample();
+  const chapters = [
+    "We recruited 120 students.",
+    "Accuracy increased by 12%.",
+    "This discrepancy may be explained by sampling bias.",
+  ];
+  await input.fill(chapters.join("\n\n"));
+  await generate();
+  await checkRoles(["METHODS", "RESULTS", "DISCUSSION"], chapters);
+  await fitsScreen(320);
+  await mode("paragraph");
+  await smartExample();
+  const argument = [
+    "We argue that hints improve recall.",
+    "For example, scores rose by 20%.",
+    "This suggests that cues help retrieval.",
+    "In summary, hints support recall.",
+  ];
+  await input.fill(argument.join(" "));
+  await generate();
+  await checkRoles(["CLAIM", "EVIDENCE", "EXPLANATION", "SUMMARY"], argument);
+  await fitsScreen(390);
+  await mode("paper");
+  assert.equal(await input.inputValue(), chapters.join("\n\n"));
+  await active(3, chapters[2]);
+  assert.equal(await category.inputValue(), "DISCUSSION");
+  await mode("abstract");
+  await noResult();
+  assert.equal(await input.inputValue(), "");
+  console.log("PASS weak and conflicting signals, label priority, paper and paragraph roles, isolated sessions");
   assert.equal(page.url(), initialURL);
   assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
   assert.deepEqual(requests, []);

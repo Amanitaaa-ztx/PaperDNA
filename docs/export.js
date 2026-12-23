@@ -28,7 +28,9 @@ function breakdown(draft, label) {
   }
   lines.push("", "逐项明细");
   for (const section of draft.sections) {
-    lines.push(number(section.index) + "  " + section.name + "  " + metric(section));
+    const source = {Label: "原始标签", manual: "手动标注", unassigned: "未分类",
+      heuristic: "自动识别 · 置信度" + section.confidence}[section.basis];
+    lines.push(number(section.index) + "  " + section.name + "  " + metric(section) + (source ? "  " + source : ""));
   }
   return lines;
 }
@@ -68,7 +70,7 @@ export function buildReport(current, baseline = null) {
     lines.push("• " + suggestion.title + (where ? "（" + where + "）" : ""), "  " + suggestion.message);
   }
   if (baseline) lines.push("", ...comparison(current, baseline), "", ...breakdown(baseline, "初稿"));
-  lines.push("", "本报告依据标签、词数和篇幅规则生成，仅供核对写作结构，不评价研究质量。");
+  lines.push("", "本报告依据当前分类、词数和篇幅规则生成，仅供核对写作结构。置信度表示语言规则的支持程度，不代表正确概率。");
   return lines.join("\n") + "\n";
 }
 

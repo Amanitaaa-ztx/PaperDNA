@@ -3,13 +3,17 @@ import {categories, sample} from "./data.js";
 const {METHODS, RESULTS, CONCLUSIONS, UNASSIGNED} = categories;
 const other = {name: "其他", color: "#916444", aliases: []};
 
-// Only explicit headings are mapped. These labels describe writing roles, not quality.
+// Aliases map explicit headings. Language cues for unlabelled prose live in recognize.js.
 export const modes = {
   abstract: {
-    name: "摘要", unit: "段", auto: "按标签分段", heading: "段落",
+    name: "摘要", unit: "段", auto: "自动分区", heading: "段落",
     categories, sample,
-    hint: "每段另起一行，例如 METHODS: We compared two groups.",
-    placeholder: "粘贴英文摘要…\n\nOBJECTIVE: ...\nMETHODS: ...\nRESULTS: ...\nCONCLUSIONS: ...",
+    unlabelled: {
+      title: "Hints and image recall",
+      text: "Little is known about the effect of hints on image review. We aimed to assess whether hints improve recall. We recruited 120 students. Accuracy increased by 12%. These findings suggest that hints may help students remember details.",
+    },
+    hint: "有标签时按标签分段，无标签时逐句识别写作功能。",
+    placeholder: "粘贴英文摘要，可直接使用无标签的原文…\n\nWe aimed to assess whether…\nWe recruited…",
   },
   paper: {
     name: "全文", unit: "部分", auto: "按章节分区", heading: "分区",
@@ -39,7 +43,19 @@ The extra visits may reflect curiosity. A longer study could test whether this p
 5. Conclusions
 Hints may encourage students to review images.`,
     },
-    hint: "将章节标题单独放一行，例如 2. Methods。没有标题时可用空行分区。",
+    unlabelled: {
+      title: "A comparison of two reading sessions",
+      text: `Previous studies have examined feedback in education.
+
+We randomly assigned 120 students to two groups.
+
+Recall improved by 12% in the group receiving hints.
+
+This discrepancy may be explained by differences in attention.
+
+In conclusion, hints may support image review.`,
+    },
+    hint: "章节标题单独成行，例如 2. Methods。无标题时按空行分区识别。",
     placeholder: "粘贴英文论文正文…\n\n1. Introduction\n…\n\n2. Methods\n…\n\n3. Results\n…",
   },
   paragraph: {
@@ -61,7 +77,11 @@ EVIDENCE: Students revisited twice as many images when hints were available.
 EXPLANATION: A hint may have drawn attention to overlooked details.
 SUMMARY: Feedback could therefore guide review.`,
     },
-    hint: "粘贴一个英文段落，逐句标注写作功能。若切分不准，可改用「逐行分区」。",
+    unlabelled: {
+      title: "How hints support recall",
+      text: "This paragraph focuses on the role of hints in learning. We argue that hints improve recall. For example, scores rose by 20%. This suggests that cues help retrieval. In summary, hints support recall.",
+    },
+    hint: "逐句识别写作功能。若切分不准，可改用「逐行分区」。",
     placeholder: "粘贴一个英文段落…\n\n句子会按标点切分。也可在行首注明功能，例如 EVIDENCE: ...",
   },
 };

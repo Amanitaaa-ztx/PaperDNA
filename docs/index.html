@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="在浏览器本地审核英文论文的摘要、全文章节和段落内部结构。用色带查看篇幅分配，手动标注写作功能，按可核对的规则给出修改建议。">
+  <meta name="description" content="在浏览器本地审核英文论文的摘要、全文章节和段落内部结构。根据语言特征自动识别写作功能，查看色带、判断依据和置信度，手动校正分类。">
   <title>PaperDNA · 论文结构审核</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -41,7 +41,7 @@
     <section class="intro" aria-labelledby="headline">
       <div>
         <h1 id="headline">论文<em>结构审核</em></h1>
-        <p>粘贴英文稿件，查看篇幅分配，逐条核对修改建议。</p>
+        <p>粘贴英文稿件，自动识别写作功能，查看篇幅分配与修改建议。</p>
       </div>
       <div class="art" aria-hidden="true"><img src="helix.svg" alt=""></div>
     </section>
@@ -51,7 +51,10 @@
       <form id="editor" class="card" autocomplete="off" aria-labelledby="editor-heading">
         <div class="panel-head">
           <h2 id="editor-heading"><svg class="icon" aria-hidden="true"><use href="#write"/></svg>输入文稿</h2>
-          <button id="example" type="button"><svg class="icon" aria-hidden="true"><use href="#flask"/></svg>使用示例</button>
+          <div class="samples">
+            <button id="smart-example" type="button"><svg class="icon" aria-hidden="true"><use href="#flask"/></svg>无标签示例</button>
+            <button id="example" type="button">标签示例</button>
+          </div>
         </div>
         <div id="modes" role="group" aria-label="审核层级">
           <button type="button" data-mode="abstract" aria-pressed="true">摘要结构</button>
@@ -93,7 +96,7 @@
           <svg id="strip" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="色带按原文顺序排列，长度表示各段词数占比。可在下方表格选择段落。"></svg>
           <div class="table-wrap">
             <table aria-label="按段号选择原文">
-              <thead><tr><th scope="col" id="row-kind">段落</th><th scope="col">原始标签</th><th scope="col">词数</th><th scope="col">占比</th></tr></thead>
+              <thead><tr><th scope="col" id="row-kind">段落</th><th scope="col">来源与置信度</th><th scope="col">词数</th><th scope="col">占比</th></tr></thead>
               <tbody id="rows"></tbody>
             </table>
           </div>
@@ -105,10 +108,11 @@
                 <span id="section-stats"></span>
               </div>
               <p id="body" lang="en" dir="auto"></p>
-              <p id="basis"></p>
+              <div id="basis"></div>
             </div>
             <div class="annotation">
               <label for="category">标注为</label><select id="category"></select>
+              <button id="confirm" type="button" hidden title="保留当前分类并标记为手动标注">确认</button>
               <button id="revert" type="button" hidden>还原</button>
               <button id="locate" type="button">定位原文</button>
             </div>
@@ -130,7 +134,7 @@
         <h2 id="audit-heading"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>审核建议</h2>
         <button type="button" id="targets" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#sliders"/></svg><span id="target-title">设置篇幅目标</span></button>
       </div>
-      <p class="note">依据当前标注、排列顺序和自定目标生成。未标出某类内容时，请先核对原文。</p>
+      <p class="note">依据当前分类、排列顺序和自定目标生成。置信度表示语言规则的支持程度，无法代表判断正确的概率。</p>
       <div class="audit-grid">
         <div id="suggestions"></div>
         <div>
@@ -155,12 +159,15 @@
       <button id="guide-close" type="button" aria-label="关闭指南" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
     </div>
     <h3>1. 选择审核层级</h3>
-    <p>摘要按行首标签分段，全文按章节标题分区，段落按句切分。各层级的输入相互独立。分区不准时，请按需要换行并选择「逐行分区」。</p>
+    <p>粘贴英文稿件，或点击「无标签示例」试用。摘要优先按行首标签分段，未标注的开头或整篇无标签摘要按句切分。全文按章节标题分区，无标题时按空行分区。段落按句切分。分区不准时，可手动换行并选择「逐行分区」。</p>
     <p>英文标签后可加半角或全角冒号。当前层级可识别以下标签。</p>
     <dl id="labels"></dl>
-    <h3>2. 查看色带，手动标注</h3>
-    <p>点击「审核结构」。按空白分词，标题和标签不计入词数。色块长度代表篇幅，灰色为未分类。点击色块或表格行，或按 Tab 进入表格后用方向键切换。通过「标注为」调整分类。</p>
-    <h3>3. 核对建议，比较修改</h3>
+    <h3>2. 查看色带与识别依据</h3>
+    <p>点击「审核结构」。色块长度代表词数占比，标题和标签不计入。点击色块、表格行，或按 Tab 进入表格后用方向键切换。选中后可查看命中的词句、引用、统计表达等线索。</p>
+    <p>无标签内容由本地英文规则识别。高、中、低表示规则支持程度，位置仅作辅助。一个句子可能承担多种功能，请优先核对低置信度的结果。无法识别的标签、线索不足或冲突时显示灰色的「未分类」。摘要选择「按标签分段」可关闭语言推断。</p>
+    <h3>3. 确认或修改分类</h3>
+    <p>「确认」接受自动结果。「标注为」可修改任意分类，色带与建议同步更新。「还原」恢复最初的识别结果。切换分区方式会清除当前手动标注。</p>
+    <h3>4. 核对建议，比较修改</h3>
     <p>点击建议旁的编号定位原文。可按投稿要求设置各类篇幅目标。「暂存初稿」保留当前结构数据，修改后再次审核即可对比。编辑后仅保留编号、标签和正文都未变的手动标注。</p>
     <p>文稿仅保留在本页内存中。「清空」移除当前层级的文稿与初稿，刷新会清除全部内容。</p>
   </dialog>
