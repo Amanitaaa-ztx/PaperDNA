@@ -151,6 +151,17 @@ function showBasis(section) {
   }
 
   const highlights = [];
+  for (const {at, reason} of section.softBoundaries ?? []) {
+    const offset = at - section.start;
+    if (splitPoint(section, offset, state.draft.countUnit) !== at) continue;
+    const note = element("p", reason + "，暂保留整句。", "references");
+    const locate = element("button", "查看建议分界");
+    locate.type = "button";
+    locate.setAttribute("aria-haspopup", "dialog");
+    locate.addEventListener("click", () => editBoundary(offset));
+    note.append(locate);
+    basis.append(note);
+  }
   for (const [i, candidate] of candidates.entries()) {
     if (i && candidate.score < 3) continue;
     const clues = candidate.signals.slice(0, 2);
@@ -628,7 +639,7 @@ function updateCut() {
   byId("cut").disabled = !valid;
   byId("cut-hint").textContent = valid ? "将在光标位置拆成两个分区。" : "请在两个有效字词之间单击，保留完整的单词和数字。";
 }
-byId("boundary-edit").addEventListener("click", () => {
+function editBoundary(offset) {
   if (state.preview) loadExample();
   const {sections} = state.draft;
   const selected = sections[state.index - 1], next = sections[state.index];
@@ -637,9 +648,10 @@ byId("boundary-edit").addEventListener("click", () => {
   byId("next-text").textContent = canMerge(selected, next) ? "下一项　" + next.text : "";
   boundary.showModal();
   cutText.focus();
-  cutText.setSelectionRange(0, 0);
+  cutText.setSelectionRange(offset, offset);
   updateCut();
-});
+}
+byId("boundary-edit").addEventListener("click", () => editBoundary(0));
 for (const event of ["selectionchange", "click", "keyup", "select"]) cutText.addEventListener(event, updateCut);
 boundary.addEventListener("close", () => {
   cutText.value = "";

@@ -18,6 +18,26 @@ CASES = {
         "结果显示，睡眠质量与学习效率呈显著正相关，|其中高中生群体的相关性更强。¶"
         "因此，改善睡眠质量可能有助于提高学习效率。"
     ),
+    "aim_action": "为充分把握年际变化，|利用观测数据构建模型。",
+    "consequence": "温度逐渐上升，|因此，地表温度是气候变化的反映。",
+    "future": "Our sample is small,| and future research can extend the design.",
+    "instrument": "We investigate local changes |using archived data.",
+    "paragraph": "We investigate local changes using archived data.",
+    "by_using": "We investigate local changes |by using archived data.",
+    "infinitive": "We conducted interviews |to assess local attitudes.",
+    "relative": "We investigate a topic |that will be helpful for future work.",
+    "embedded_hint": "🧬 We investigate local changes using station reports.",
+    "weak_tool": "We investigate local changes using preliminary data.",
+    "chain": "We investigate local changes |using archived data |to assess local attitudes.",
+    "skipped": "We conducted interviews using archived data to assess local attitudes.",
+    "within_method": "We conducted interviews using archived data.",
+    "mentioned": "We investigate texts with “using archived data” in their titles.",
+    "parenthesis": "We investigate local changes (using archived data) in two regions.",
+    "object": "We investigate the impact of using archived data.",
+    "third_role": "We investigate local changes using archived data from prior studies.",
+    "goal": "We aimed to assess local attitudes.",
+    "shared_introduction": "结果显示，北部地区温度逐渐上升；南部地区也有所上升。",
+    "shared_observation": "结果显示，正确率显著提高，任务完成时间呈现差异化特点。",
     "cross_role": "The topic remains unclear,| our objective is to evaluate it.",
     "same_role": "The topic remains unclear, knowledge of its effects is limited.",
     "steps": "To evaluate feedback,| we recruited 150 participants,| then we recorded their scores.",
@@ -66,21 +86,27 @@ def split_cases():
         import {readFileSync} from 'node:fs';
         import {sentenceUnits} from './docs/units.js';
         import {clauseUnits} from './docs/clauses.js';
-        // Supply an isolated weak cue and two roles. Other cases rely on syntax.
+        // Fixed evidence isolates boundary decisions from changing dictionaries.
         function classify(s) {
             if (s.includes("120名学生")) return {category:"UNASSIGNED", reason:"weak",
                 candidates:[{category:"METHODS", score:1}]};
-            const category = /our objective|To evaluate/.test(s) ? "OBJECTIVE"
+            const category = /^We investigate.*prior studies|^任务完成时间呈现/.test(s) ? "BACKGROUND"
+                : /^结果显示|显著提升/.test(s) ? "RESULTS"
+                : /our objective|To evaluate|We investigate|^to assess/.test(s) ? "OBJECTIVE"
+                : /^that will be helpful/.test(s) ? "CONCLUSIONS"
+                : /^(?:by )?using (archived|preliminary) data|We conducted/.test(s) ? "METHODS"
                 : /unclear|knowledge/.test(s) ? "BACKGROUND" : "UNASSIGNED";
-            return {category, candidates: []};
+            const confidence = /preliminary|^任务完成时间呈现/.test(s) ? "低" : "中";
+            return {category, confidence, candidates: []};
         }
         const results = {};
         for (const [name, raw] of Object.entries(JSON.parse(readFileSync(0, 'utf8')))) {
             const prefix = '🧪\\r\\n';
             const text = prefix + raw + ' end';
             const range = {start: prefix.length, end: prefix.length + raw.length};
+            const mode = name === "paragraph" ? "paragraph" : "abstract";
             results[name] = [...sentenceUnits(text, range)].map(sentence =>
-                ({sentence, clauses: clauseUnits(text, sentence, classify)}));
+                ({sentence, clauses: clauseUnits(text, sentence, classify, mode)}));
         }
         process.stdout.write(JSON.stringify(results));
     """
@@ -107,7 +133,7 @@ def test_original_spans_and_boundaries(split_cases, name):
         assert sentence["start"] == clauses[0]["start"]
         assert sentence["end"] == clauses[-1]["end"]
         for unit in [sentence, *clauses]:
-            assert set(unit) == {"start", "end", "text", "words"}
+            assert set(unit) - {"functionStart", "softBoundaries"} == {"start", "end", "text", "words"}
             start, end = unit["start"], unit["end"]
             assert utf16[2 * start:2 * end].decode("utf-16-le") == unit["text"]
             assert unit["words"] == len(unit["text"].split()) > 0
@@ -119,3 +145,39 @@ def test_original_spans_and_boundaries(split_cases, name):
     assert previous * 2 == len(utf16)
     if not re.search(r"[\u3400-\u9fff]", marked):
         assert sum(c["words"] for row in rows for c in row["clauses"]) == len(raw.split()) - 1
+
+
+@pytest.mark.parametrize("name", [
+    "aim_action", "consequence", "future", "instrument", "by_using", "infinitive", "relative",
+])
+def test_function_changes_block_inheritance(split_cases, name):
+    first, second = split_cases[name][0]["clauses"]
+    assert not first.get("functionStart") and second["functionStart"] is True
+    assert not first.get("softBoundaries") and not second.get("softBoundaries")
+
+
+def test_skipped_boundary_cannot_supply_evidence_for_the_next_split(split_cases):
+    chain = split_cases["chain"][0]["clauses"]
+    assert all(unit["functionStart"] for unit in chain[1:])
+    skipped, = split_cases["skipped"][0]["clauses"]
+    assert len(skipped["softBoundaries"]) == 1
+
+
+def test_same_role_steps_keep_the_context_channel(split_cases):
+    _, _, last = split_cases["steps"][0]["clauses"]
+    assert not last.get("functionStart")
+
+
+@pytest.mark.parametrize("name", ["embedded_hint", "weak_tool", "third_role"])
+def test_weak_boundaries_are_optional_absolute_offsets(split_cases, name):
+    section, = split_cases[name][0]["clauses"]
+    hint, = section["softBoundaries"]
+    raw = ("🧪\r\n" + CASES[name]).encode("utf-16-le")
+    assert raw[2 * hint["at"]:].decode("utf-16-le").startswith("using ")
+    assert "方法" in hint["reason"]
+
+
+@pytest.mark.parametrize("name", ["within_method", "mentioned", "parenthesis", "object", "goal", "paragraph"])
+def test_no_suggestion_for_protected_or_matching_roles(split_cases, name):
+    section, = split_cases[name][0]["clauses"]
+    assert not section.get("softBoundaries")

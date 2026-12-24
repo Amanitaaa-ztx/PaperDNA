@@ -20,7 +20,12 @@ export function canMerge(section, next) {
 
 function part(text, section, start, end) {
   const body = text.slice(start, end).trimEnd();
-  return {...section, start, end: start + body.length, text: body, words: body.split(/\s+/u).length};
+  const span = {...section, start, end: start + body.length, text: body, words: body.split(/\s+/u).length};
+  if (span.softBoundaries) {
+    span.softBoundaries = span.softBoundaries.filter(hint => start < hint.at && hint.at < span.end);
+    if (!span.softBoundaries.length) delete span.softBoundaries;
+  }
+  return span;
 }
 
 export function adjustBoundaries(text, sections, changes) {
@@ -37,13 +42,16 @@ export function adjustBoundaries(text, sections, changes) {
     if (changes.get(start) === false && result.length && canMerge(result.at(-1), s)) {
       base = result.pop();
       start = base.start;
+      if (s.softBoundaries) {
+        base.softBoundaries = [...(base.softBoundaries ?? []), ...s.softBoundaries];
+      }
     }
     while (i < added.length && added[i] < s.end) {
       const cut = added[i++];
       if (cut <= s.start) continue;
       result.push(part(text, base, start, cut));
       start = cut;
-      base = s;
+      base = {...s, functionStart: true};
     }
     result.push(part(text, base, start, s.end));
   }

@@ -3,6 +3,7 @@ import {parseUnits, sentenceUnits} from "./units.js";
 import {hasHan, measureDraft} from "./chinese.js";
 import {zhRules} from "./zh-rules.js";
 import {phraseRules} from "./phrase-rules.js";
+import {constructionRules, weighCue} from "./constructions.js";
 import {clauseUnits} from "./clauses.js";
 import {inferContext} from "./context.js";
 import {adjustBoundaries} from "./boundaries.js";
@@ -128,7 +129,7 @@ function recognize({text, index}, mode, count) {
     const signals = [];
     let score = 0;
     const active = [...(chinese ? zhRules[mode][category] : []), ...patterns,
-      ...(phraseRules[mode]?.[category] ?? [])];
+      ...(phraseRules[mode]?.[category] ?? []), ...(constructionRules[mode]?.[category] ?? [])];
     for (const [points, pattern, reason] of active) {
       if (pattern === citation && !/[a-z]{2}/i.test(prose)) continue;
       const match = pattern.exec(prose);
@@ -138,7 +139,9 @@ function recognize({text, index}, mode, count) {
           /^\s*(?:为|作为|视为|判定为|表示)/.test(prose.slice(match.index + match[0].length))) continue;
       const at = offset(match.index);
       const end = offset(match.index + match[0].trimEnd().length, true);
-      signals.push({reason, quote: text.slice(at, end), at, points});
+      const weight = mode === "abstract" ? weighCue(prose, category, match[0], points) : points;
+      signals.push({reason: weight < points ? reason + "（与后文搭配，降低权重）" : reason,
+        quote: text.slice(at, end), at, points: weight});
     }
     if (!signals.length) continue;
     // The same words can match a keyword and its longer construction.
@@ -176,7 +179,7 @@ function subunits(text, sentences, mode) {
   for (const [i, s] of sentences.entries()) {
     if (!previous || previous.label || s.label ||
         /[\r\n\u2028\u2029]/u.test(text.slice(previous.end, s.start))) paragraph++;
-    const parts = s.label ? [s] : clauseUnits(text, s, classify);
+    const parts = s.label ? [s] : clauseUnits(text, s, classify, mode);
     for (const part of parts) result.push({...s, ...part, sentence: i + 1, paragraph});
     previous = s;
   }
