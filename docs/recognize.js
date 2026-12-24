@@ -2,6 +2,10 @@ import {parseText} from "./parser.js";
 import {parseUnits, sentenceUnits} from "./units.js";
 import {hasHan, measureDraft} from "./chinese.js";
 import {zhRules} from "./zh-rules.js";
+import {phraseRules} from "./phrase-rules.js";
+import {clauseUnits} from "./clauses.js";
+import {inferContext} from "./context.js";
+import {adjustBoundaries} from "./boundaries.js";
 
 // Each rule contributes at most once per unit. Keep the matched text and its
 // offsets in the reader only. The numbers rank cues, not estimated probabilities.
@@ -19,27 +23,27 @@ const objective = [
   [4, /^(?:to (?:assess|investigate|examine|determine|explore|evaluate|compare|test|identify|understand|quantify|estimate)|(?:in this (?:study|paper),? )?(?:we (?:investigated|examined|explored|assessed|evaluated|studied|investigate|examine|explore|assess|evaluate|propose|present|introduce|test whether|hypothesized)|(?:this|our) (?:study|paper|work|research) (?:investigates|examines|explores|evaluates|assesses|presents|proposes|addresses|investigated|examined|assessed|explored|evaluated)))\b/i, "提出研究问题或任务"],
 ];
 const methods = [
-  [5, /\bwe (?:randomly )?(?:recruited|enrolled|randomi[sz]ed|assigned|allocated|interviewed|surveyed|collected|sampled|extracted|measured|analy[sz]ed|conducted|performed|trained|administered|recorded|compared)\b/i, "用过去时描述研究操作"],
-  [5, /\b(?:was|were) (?:randomly |independently |prospectively |retrospectively )?(?:assigned|allocated|randomi[sz]ed|recruited|enrolled|interviewed|measured|assessed|analy[sz]ed|collected|recorded|conducted|performed|administered|trained|evaluated|compared|extracted|divided into)\b/i, "用被动语态描述研究步骤"],
+  [5, /\bwe (?:(?:first|then|next|also|randomly|independently|systematically|retrospectively) )?(?:recruited|enrolled|randomi[sz]ed|assigned|allocated|interviewed|surveyed|collected|sampled|extracted|measured|analy[sz]ed|conducted|performed|trained|administered|recorded|compared|manipulated|coded|simulated|validated|selected|screened|computed|modelled|modeled)\b/i, "用过去时描述研究操作"],
+  [5, /\b(?:was|were) (?:randomly |independently |prospectively |retrospectively |structurally |systematically |separately |jointly |subsequently |initially )?(?:assigned|allocated|randomi[sz]ed|recruited|enrolled|interviewed|measured(?! (?:as|at(?! \d+(?:\.\d+)? (?:weeks?|months?|years?|days?)\b)|to be) (?:approximately |about )?[+−-]?\d)|assessed|analy[sz]ed|collected|recorded|conducted|performed|administered|trained|evaluated|compared|extracted|selected|coded|simulated|validated|screened|divided into)\b/i, "用被动语态描述研究步骤"],
   [4, /\b(?:we (?:used|applied|included|divided|implemented|designed|developed)|(?:data|samples) (?:came|were obtained) from|(?:participants|students|subjects|patients) (?:received|completed|underwent)|(?:sample|cohort|study) (?:consisted of|included|comprised))\b/i, "说明样本、工具或干预方式"],
   [3, /\b(?:randomi[sz]ed (?:controlled )?trial|cross-sectional (?:study|survey)|retrospective (?:cohort|study)|prospective cohort|case-control study|(?:using|used) (?:a |an )?(?:(?:linear|logistic|multiple) regression|mixed[- ]effects model|t-test)|(?:p[- ]value|p) (?:of |[<≤] ?)?(?:less than )?0?\.\d+ (?:was|is) considered)\b/i, "说明研究设计或统计方法"],
   [1, /\b\d+ (?:participants|subjects|patients|volunteers|students|samples|respondents)\b/i, "给出样本规模"],
 ];
 const observations = [
   [4, /\b(?:achiev(?:es?|ed)|attain(?:s|ed)?) (?:a |an )?(?:new )?(?:state[- ]of[- ]the[- ]art|\d+(?:\.\d+)?%)|\b(?:an? )?(?:increase|decrease|reduction|gain|improvement) of \d+(?:\.\d+)?%/i, "报告性能或量化差异"],
-  [5, /\b(?:we (?:show that|find that|found|observed|detected|identified|demonstrated|showed)|(?:the |our )?(?:results|findings|data|analysis|analyses|experiments) (?:show(?:ed|s)?|reveal(?:ed|s)?|demonstrat(?:e|ed|es)|indicated))\b/i, "报告观察发现"],
-  [5, /\b(?:increased|decreased|improved|rose|fell|reduced|declined|dropped|changed|grew|ranged|varied|went) (?:significantly )?(?:by|from|to|between) [+-]?\d+(?:\.\d+)?%?|\b\d+(?:\.\d+)?% (?:higher|lower|more|less|increase|decrease|reduction|improvement|of)\b/i, "报告定量变化或比例"],
+  [5, /\b(?:we (?:show that|find that|found|observed|detected|identified|demonstrated|showed)|(?:the |our )?(?:results|findings|data|analysis|analyses|experiments) (?:also |consistently |further )?(?:show(?:ed|s)?|reveal(?:ed|s)?|demonstrat(?:e|ed|es)|indicated))\b/i, "报告观察发现"],
+  [5, /\b(?:increased|decreased|improved|rose|fell|reduced|declined|dropped|changed|grew|ranged|varied|went) (?:significantly )?(?:by|from|to|between) [+-]?\d+(?:\.\d+)?%?|\b\d+(?:\.\d+)?% (?:higher|lower|more|less|increase|decrease|reduction|improvement)\b/i, "报告定量变化或比例"],
   [4, /\b(?:no (?:statistically )?(?:significant )?differences? (?:was|were|in|between)|(?:was|were) (?:not )?(?:(?:statistically )?significantly )?(?:higher|lower|greater|smaller|associated with|correlated with|different|more likely|less likely)|significantly (?:higher|lower|increased|decreased|improved|reduced|outperformed)|outperform(?:ed|s)?|twice as (?:many|much|likely))\b/i, "比较差异或报告关联"],
   [4, /\b(?:p\s*[<=>≤≥]\s*0?\.\d+(?!\d)(?!\s+(?:was|is|as)\b)|95\s*%\s*(?:CI|confidence interval))\b/i, "给出统计检验或区间"],
   [3, /\b(?:accuracy|scores?|rates?|proportion|mean|median|prevalence|incidence|recall|sensitivity|specificity) (?:was|were|reached|averaged|of) \d+(?:\.\d+)?%?|\b(?:increased|decreased|improved|declined|rose|fell|dropped|doubled) (?:significantly|markedly|after|among|in|with)\b/i, "报告测量值或变化"],
 ];
 const conclusion = [
   [5, /^(?:in conclusion|in summary|to conclude|to sum up|taken together|collectively|overall(?=,))\b|\bwe conclude\b/i, "明确归纳结论"],
-  [3, /\b(?:may|could|can) (?:help|guide|enable|support|inform|improve|facilitate|reduce|provide|promote|benefit|serve|offer|enhance|encourage|be applied to)\b/i, "指出潜在作用或应用"],
+  [3, /\b(?:may|could|can) (?:help|guide|enable|support|inform|improve|facilitate|reduce|provide|promote|benefit|serve|offer(?! (?:new |valuable |important |novel )?insights? into\b)|enhance|encourage|be applied to)\b/i, "指出潜在作用或应用"],
   [4, /\b(?:further|future) (?:research|studies|work|trials) (?:is|are|should|could|will)|\b(?:is|are) (?:needed|required|warranted) to\b/i, "提出后续研究方向"],
 ];
 const interpretation = [
-  [5, /\b(?:(?:these|our|the|those) (?:findings|results|observations|data|patterns)|this (?:finding|result|study|pattern)|this) (?:may |might |could )?(?:suggests?|indicates?|implies|imply|means?|highlights?|underscores?|supports?)\b/i, "从发现推导含义"],
+  [5, /\b(?:(?:these|our|the|those) (?:findings|results|observations|data|patterns)|(?<!findings of |results of |findings from |results from )this (?:finding|result|study|pattern)|this) (?:may |might |could )?(?:suggests?|indicates?|implies|imply|means?|highlights?|underscores?|supports?)\b/i, "从发现推导含义"],
 ];
 const discussion = [
   [5, /\b(?:may|might|could|can) (?:be (?:explained by|due to|attributed to)|reflect|explain|account for)|\b(?:consistent with|in line with|in agreement with|in contrast to) (?:prior|previous|earlier|other|the)|\b(?:a |one |the )?(?:main |key |potential )?limitation of (?:this|our|the)\b/i, "解释发现、对照文献或讨论局限"],
@@ -123,7 +127,8 @@ function recognize({text, index}, mode, count) {
   for (const [category, patterns] of Object.entries(rules[mode])) {
     const signals = [];
     let score = 0;
-    const active = chinese ? [...zhRules[mode][category], ...patterns] : patterns;
+    const active = [...(chinese ? zhRules[mode][category] : []), ...patterns,
+      ...(phraseRules[mode]?.[category] ?? [])];
     for (const [points, pattern, reason] of active) {
       if (pattern === citation && !/[a-z]{2}/i.test(prose)) continue;
       const match = pattern.exec(prose);
@@ -134,13 +139,21 @@ function recognize({text, index}, mode, count) {
       const at = offset(match.index);
       const end = offset(match.index + match[0].trimEnd().length, true);
       signals.push({reason, quote: text.slice(at, end), at, points});
-      score += points;
     }
-    if (!score) continue;
-    signals.sort((a, b) => b.points - a.points);
+    if (!signals.length) continue;
+    // The same words can match a keyword and its longer construction.
+    // Count the strongest cue once, but retain independent evidence.
+    signals.sort((a, b) => b.points - a.points || b.quote.length - a.quote.length);
+    const distinct = [];
+    for (const hit of signals) {
+      const contains = (a, b) => a.at <= b.at && a.at + a.quote.length >= b.at + b.quote.length;
+      if (distinct.some(other => contains(other, hit) || contains(hit, other))) continue;
+      distinct.push(hit);
+      score += hit.points;
+    }
     const position = positionCue(category, index, count);
     if (position) score++;
-    candidates.push({category, signals, score, position});
+    candidates.push({category, signals: distinct, score, position});
   }
 
   candidates.sort((a, b) => b.score - a.score);
@@ -156,8 +169,35 @@ function recognize({text, index}, mode, count) {
   return {category: first.category, basis: "heuristic", confidence, candidates: candidates.slice(0, 2)};
 }
 
+function subunits(text, sentences, mode) {
+  let paragraph = 0, previous = null;
+  const result = [];
+  const classify = fragment => recognize({text: fragment, index: 1}, mode, 1);
+  for (const [i, s] of sentences.entries()) {
+    if (!previous || previous.label || s.label ||
+        /[\r\n\u2028\u2029]/u.test(text.slice(previous.end, s.start))) paragraph++;
+    const parts = s.label ? [s] : clauseUnits(text, s, classify);
+    for (const part of parts) result.push({...s, ...part, sentence: i + 1, paragraph});
+    previous = s;
+  }
+  return result;
+}
+
+/** The app reuses direct predictions when an author changes a label. */
+export function annotateSections(direct, overrides = new Map()) {
+  const automatic = inferContext(direct);
+  if (!overrides.size) return automatic;
+  const edited = direct.map((s, i) => {
+    const entry = overrides.get(s.index);
+    if (!entry || entry.label !== s.label || entry.text !== s.text) return s;
+    return {...automatic[i], original: automatic[i].category, originalBasis: automatic[i].basis,
+      category: entry.category, basis: "manual"};
+  });
+  return inferContext(edited);
+}
+
 /** Keep CLI-compatible parsing separate from the web reader's inference. */
-export function analyze(text, {mode, split = "auto", title, source}, categories) {
+export function analyze(text, {mode, split = "auto", title, source, boundaries, context = true}, categories) {
   const byLabel = mode === "abstract" && (split === "auto" || split === "labels");
   const paper = byLabel && !hasHan(text)
     ? parseText(text, {title, source, ranges: true, warnUnassigned: split === "labels"}, categories)
@@ -169,6 +209,9 @@ export function analyze(text, {mode, split = "auto", title, source}, categories)
       Array.from(sentenceUnits(text, section), part => ({...section, ...part})));
   }
 
+  if (split === "auto" && (mode === "abstract" || mode === "paragraph")) {
+    paper.sections = adjustBoundaries(text, subunits(text, paper.sections, mode), boundaries);
+  }
   measureDraft(paper);
   for (const [i, section] of paper.sections.entries()) {
     section.index = i + 1;
@@ -176,5 +219,6 @@ export function analyze(text, {mode, split = "auto", title, source}, categories)
       Object.assign(section, recognize(section, mode, paper.sections.length));
     }
   }
+  if (context) paper.sections = inferContext(paper.sections);
   return paper;
 }

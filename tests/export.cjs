@@ -36,6 +36,7 @@ function draft(title, entries) {
 
 async function checkExports(page) {
   const source = readFileSync(join(__dirname, "../docs/export.js"), "utf8");
+  const review = readFileSync(join(__dirname, "../docs/review.js"), "utf8");
   const before = draft("A & B < C", [["OBJECTIVE", 6], ["METHODS", 6], ["RESULTS", 4], ["CONCLUSIONS", 4]]);
   const after = draft("Test ≥ 5", [["METHODS", 4], ["RESULTS", 6]]);
   after.targets = {
@@ -52,10 +53,21 @@ async function checkExports(page) {
     ...section, basis: "heuristic", confidence: "高", text: "正文不公开", label: "原始标签不公开",
     matches: ["匹配片段不公开"],
   }));
-  const files = await page.evaluate(async ({source, before, after, long, chinese}) => {
-    const url = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
+  const context = draft("分句核对", [["METHODS", 2], ["METHODS", 1], ["METHODS", 3], ["RESULTS", 4]]);
+  context.sections = context.sections.map((section, i) => ({
+    ...section, paragraph: 1, sentence: i < 2 ? 1 : 2, label: i === 3 ? "PRIVATE LABEL" : null,
+    basis: ["heuristic", "context", "manual", "Label"][i],
+    confidence: ["高", "中", "低", null][i],
+    context: {indices: [1, 3], reason: "PRIVATE REASON"}, matches: ["PRIVATE MATCH"],
+  }));
+  const files = await page.evaluate(async ({source, review, before, after, long, chinese, context}) => {
+    // Serve both modules from memory, including the shared continuity rule.
+    const moduleURL = code => URL.createObjectURL(new Blob([code], {type: "text/javascript"}));
+    const dependency = moduleURL(review);
+    const url = moduleURL(source.replace("./review.js", dependency));
     const {buildSVG, buildReport} = await import(url);
     URL.revokeObjectURL(url);
+    URL.revokeObjectURL(dependency);
     return {
       single: buildSVG(before), pair: buildSVG(after, before), long: buildSVG(long),
       unusual: buildSVG({...long, title: "Control\x01char"}),
@@ -65,8 +77,10 @@ async function checkExports(page) {
       englishToChinese: buildReport(chinese, before),
       chineseToEnglish: buildReport({...before, countUnit: "词"}, chinese),
       zhImage: buildSVG(chinese), mixedImage: buildSVG(chinese, before),
+      annotated: buildReport(context), contextImage: buildSVG(context),
+      beforeContext: buildSVG(after, context),
     };
-  }, {source, before, after, long, chinese});
+  }, {source, review, before, after, long, chinese, context});
 
   for (const result of Object.values(files)) {
     assert.doesNotMatch(result, /PRIVATE|不公开|undefined|NaN|invalid\.example|评分/);
@@ -97,6 +111,29 @@ async function checkExports(page) {
   assert.match(files.mixedImage, /计量单位不同，仅比较占比/);
   assert.doesNotMatch(files.zhImage, /词|仅比较占比/);
   console.log("PASS Chinese count units, mixed-unit comparisons and privacy of matched phrases");
+
+  assert.match(files.annotated, /01 +方法 +2 词 · 20% +自动识别 · 置信度高/);
+  assert.match(files.annotated, /02 +方法 +1 词 · 10% +上下文推断 · 置信度中（参考第 01、03 项）/);
+  assert.match(files.annotated, /03 +方法 +3 词 · 30% +手动标注\n/);
+  assert.match(files.annotated, /04 +结果 +4 词 · 40% +原始标签/);
+  assert.doesNotMatch(files.annotated, /置信度低/);
+  const metadata = await page.evaluate(xml => {
+    const doc = new DOMParser().parseFromString(xml, "image/svg+xml");
+    const numeric = (selector, key) => [...doc.querySelectorAll(selector)].map(n => Number(n.getAttribute(key)));
+    return {
+      legend: doc.querySelector(".legend").textContent,
+      positions: numeric(".segment", "data-index"),
+      opacity: numeric(".segment", "fill-opacity"),
+      dividers: numeric('.strip line[stroke="white"]', "x1"),
+      manual: [numeric(".strip .manual", "x1"), numeric(".strip .manual", "x2")],
+    };
+  }, files.contextImage);
+  assert.deepEqual(metadata.positions, [1, 2, 3, 4]);
+  assert.deepEqual(metadata.opacity, [1, 0.55, 1, 1]);
+  assert.deepEqual(metadata.dividers, [600]);
+  assert.deepEqual(metadata.manual, [[300], [600]]);
+  assert.match(metadata.legend, /自动识别.*上下文推断.*手动标注.*原始标签/);
+  console.log("PASS context attribution, distinct manual marks, continuity and individual indices");
 
   const checkImage = async (xml, versions) => {
     const parsed = await page.evaluate(xml => {
@@ -135,11 +172,13 @@ async function checkExports(page) {
   await checkImage(files.pair, [before, after]);
   await checkImage(files.zhImage, [chinese]);
   await checkImage(files.mixedImage, [before, chinese]);
+  await checkImage(files.contextImage, [context]);
+  await checkImage(files.beforeContext, [context, after]);
   await checkImage(files.long, [long]);
   await checkImage(files.unusual);
   console.log("PASS round-trip XML, special characters, repeated labels and exact segment boundaries");
 
-  for (const svg of [files.single, files.pair, files.long, files.zhImage, files.mixedImage]) {
+  for (const svg of [files.single, files.pair, files.long, files.zhImage, files.mixedImage, files.beforeContext]) {
     await page.goto("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
     assert.ok(await page.evaluate(() => {
       const {width, height} = document.documentElement.viewBox.baseVal;

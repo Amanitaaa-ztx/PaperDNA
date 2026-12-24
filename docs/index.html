@@ -41,7 +41,7 @@
     <section class="intro" aria-labelledby="headline">
       <div>
         <h1 id="headline">论文<em>结构审核</em></h1>
-        <p>粘贴中文或英文稿件，自动识别写作功能，查看篇幅分配与修改建议。</p>
+        <p>粘贴中英文稿件，按写作功能查看分句、篇幅占比和修改建议。</p>
       </div>
       <div class="art" aria-hidden="true"><img src="helix.svg" alt=""></div>
     </section>
@@ -74,6 +74,7 @@
         <textarea id="abstract" spellcheck="false" autocapitalize="off" aria-describedby="hint input-error" placeholder="粘贴中文或英文摘要…"></textarea>
         <p id="input-error" role="alert" hidden>请粘贴正文，仅有标题或标签无法统计。</p>
         <p id="hint"></p>
+        <button id="compound" type="button" hidden>试用多功能长句示例</button>
         <div id="saved" hidden><span id="saved-name"></span><button id="forget" type="button">移除初稿</button></div>
         <div class="actions">
           <button id="clear" type="button" title="清空当前文稿和暂存的初稿">清空</button>
@@ -98,11 +99,21 @@
         <div id="result" hidden>
           <h3 id="paper-title" dir="auto"></h3>
           <svg id="strip" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="色带按原文顺序排列，长度表示各段篇幅占比。可在下方表格选择段落。"></svg>
+          <p id="strip-key" hidden></p>
           <div class="table-wrap">
             <table aria-label="按段号选择原文">
               <thead><tr><th scope="col" id="row-kind">段落</th><th scope="col">来源与置信度</th><th scope="col" id="measure">字数</th><th scope="col">占比</th></tr></thead>
               <tbody id="rows"></tbody>
             </table>
+          </div>
+          <div id="reading-tools" hidden>
+            <div id="scope" role="group" aria-label="原文阅读范围">
+              <button type="button" data-scope="clause" aria-pressed="true">分句</button>
+              <button type="button" data-scope="sentence" aria-pressed="false">整句</button>
+              <button type="button" data-scope="paragraph" aria-pressed="false">段落</button>
+            </div>
+            <button id="boundary-edit" type="button" aria-haspopup="dialog">调整分界</button>
+            <button id="boundary-reset" type="button" hidden>恢复自动分界</button>
           </div>
           <article id="detail" aria-label="选中段落原文">
             <div aria-live="polite" aria-atomic="true">
@@ -165,18 +176,31 @@
     </div>
     <h3>1. 选择审核层级</h3>
     <p>粘贴简体中文、英文或中英混排的文稿。网页自动识别正文语言。输入区右上角的语言选项只控制示例，点击「无标签示例」或「标签示例」即可载入。</p>
-    <p>摘要优先按标签分段，首个标签之前的文字或整篇无标签摘要按句切分。全文按章节标题分区，无标题时按空行分区。段落按句切分。分区不准时，可手动换行并选择「逐行分区」。</p>
+    <p>摘要优先按标签分段。摘要和段落的无标签正文默认按句内功能变化细分，并参考同段的直接判断。选择「按句切分」保留整句，选择「逐行分区」可自己换行。全文按章节标题分区，无标题时按空行分区。</p>
     <p>标签后可加中英文冒号。摘要支持「【目的】…【方法】…」连写，章节标题可写作「第一章 绪论」「二、研究方法」等。当前层级可识别以下标签。</p>
     <dl id="labels"></dl>
     <h3>2. 查看色带与识别依据</h3>
     <p>点击「审核结构」。色块长度代表篇幅占比，标题和标签不计入。正文含汉字时，每个汉字计 1 字，英文单词和数字如 AI、12.5% 各计 1 字，忽略标点和空白。纯英文按空白分词。</p>
     <p>点击色块、表格行，或按 Tab 进入表格后用方向键切换。选中后可查看命中的词句、引用、统计表达等线索。</p>
-    <p>高、中、低表示本地规则的支持程度，位置仅作辅助。一个句子可能承担多种功能，请优先核对低置信度的结果。无法识别的标签、线索不足或冲突时显示灰色的「未分类」。摘要选择「按标签分段」可关闭语言推断。</p>
+    <p>高、中、低表示本地规则的支持程度。浅色表示参考同段上下文的推断，请先核对。灰色表示标签未知、线索不足或有冲突。摘要选择「按标签分段」可关闭语言推断。</p>
+    <p>在自动分区中选择「整句」或「段落」可连读原文，点击相邻分句即可切换。各分句单独计量。用「调整分界」在光标处拆分或与下一项合并，原文保持不变。编辑正文或切换分区方式会清除自定义分界。</p>
     <h3>3. 确认或修改分类</h3>
     <p>「确认」接受自动结果。「标注为」可修改任意分类，色带与建议同步更新。「还原」恢复最初的识别结果。切换分区方式会清除当前手动标注。</p>
     <h3>4. 核对建议，比较修改</h3>
     <p>点击建议旁的编号定位原文。可按投稿要求设置各类篇幅目标。「暂存初稿」保留当前结构数据，修改后再次审核即可对比。编辑后仅保留编号、标签和正文都未变的手动标注。</p>
     <p>文稿仅保留在本页内存中。「清空」移除当前层级的文稿与初稿，刷新会清除全部内容。</p>
+  </dialog>
+  <dialog id="boundary" aria-labelledby="boundary-title">
+    <div class="panel-head"><h2 id="boundary-title">调整分界</h2><button type="button" data-close>取消</button></div>
+    <label for="cut-text">把光标放在分界处。英文请在词间拆分。</label>
+    <textarea id="cut-text" readonly spellcheck="false"></textarea>
+    <p id="cut-hint" role="status"></p>
+    <p id="next-text"></p>
+    <p class="note">只调整分界，不改原文。变动的分区将重新判断分类。</p>
+    <div class="actions">
+      <button type="button" id="join">合并下一项</button>
+      <button type="button" id="cut">在此拆分</button>
+    </div>
   </dialog>
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="target-form" autocomplete="off">

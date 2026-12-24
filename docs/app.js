@@ -1,8 +1,9 @@
 import {modes} from "./modes.js";
 import {spans} from "./parser.js";
-import {analyze} from "./recognize.js";
+import {analyze, annotateSections} from "./recognize.js";
+import {canMerge, splitPoint} from "./boundaries.js";
 import {hasHan} from "./chinese.js";
-import {review, summarize} from "./review.js";
+import {continues, review, summarize} from "./review.js";
 import {buildSVG, buildReport} from "./export.js";
 
 const byId = id => document.getElementById(id);
@@ -30,6 +31,7 @@ function size(draft) {
 
 function newSession() {
   return {text: "", title: "", source: "paste", split: "auto", overrides: new Map(),
+    scope: "clause", boundaries: new Map(),
     targets: {}, draft: null, baseline: null, index: 1, preview: true};
 }
 
@@ -53,13 +55,17 @@ function drawStrip(svg, {sections}, interactive = false) {
     const {shape: {start, end}, index, color, description} = section;
     const rect = svgNode("rect", {
       x: start, width: end - start, height: 37, fill: color,
+      "fill-opacity": section.basis === "context" ? .55 : 1,
       class: "segment", "data-index": index,
     });
     const tooltip = svgNode("title", {});
     tooltip.textContent = description;
     rect.append(tooltip);
     svg.append(rect);
-    if (position) {
+    if (section.basis === "manual") svg.append(svgNode("line", {
+      x1: start, x2: end, y1: 35, y2: 35, stroke: "#172f2c", "stroke-width": 3,
+    }));
+    if (position && !continues(sections[position - 1], section)) {
       const previous = sections[position - 1].shape;
       svg.append(svgNode("line", {
         x1: start, x2: start, y1: 0, y2: 37, stroke: "white",
@@ -89,7 +95,9 @@ function createRow(section) {
   label.append(radio, element("span", number(section.index), "number"), section.name);
   heading.append(label);
   const source = element("td", "", "source");
-  if (section.basis === "heuristic") {
+  if (section.basis === "context") {
+    source.append("推断", confidenceTag(section.confidence));
+  } else if (section.basis === "heuristic") {
     source.append("自动", confidenceTag(section.confidence));
   } else if (section.basis === "manual") {
     source.append(element("span", "手动标注", "edited"));
@@ -120,7 +128,19 @@ function showBasis(section) {
   basis.replaceChildren(heading);
   if (manual) heading.append(element("strong", "手动标注"), "原分类为" + profile.categories[original].name);
   if (confidence) {
-    heading.append(manual ? "原自动识别 · 置信度" : "自动识别 · 置信度", confidenceTag(confidence));
+    const source = section.context ? "上下文推断" : "自动识别";
+    heading.append((manual ? "原" : "") + source + " · 置信度", confidenceTag(confidence));
+    if (section.context) {
+      const {indices, reason} = section.context;
+      const references = element("p", reason + "。参考分区 ", "references");
+      for (const index of indices) {
+        const link = element("button", number(index));
+        link.type = "button";
+        link.addEventListener("click", () => select(index));
+        references.append(link);
+      }
+      basis.append(references);
+    }
   } else if (section.originalBasis === "Label") {
     heading.append("原始标签 (Label)");
   } else if (!manual) {
@@ -152,6 +172,34 @@ function showBasis(section) {
   }
   body.append(text.slice(cursor));
   body.scrollTop = 0;
+  if (!section.sentence || section.label || state.scope === "clause") return;
+  // A larger reading window never changes the target of a manual correction.
+  const neighbours = state.draft.sections.filter(s => s[state.scope] === section[state.scope]);
+  const current = element("span", "", "current");
+  current.append(...body.childNodes);
+  let last = neighbours[0].start;
+  for (const item of neighbours) {
+    body.append((state.preview ? samples().unlabelled.text : state.text).slice(last, item.start));
+    if (item.index === section.index) body.append(current);
+    else {
+      // Native buttons wrap as separate boxes, breaking the flow of prose.
+      const link = element("span", item.text, "nearby");
+      link.setAttribute("role", "button");
+      link.tabIndex = 0;
+      link.title = item.description;
+      link.style.setProperty("--tint", item.color);
+      link.addEventListener("click", () => select(item.index));
+      link.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        select(item.index);
+        rows.querySelector("input:checked").focus({preventScroll: true});
+      });
+      body.append(link);
+    }
+    last = item.end;
+  }
+  body.scrollTop = current.getBoundingClientRect().top - body.getBoundingClientRect().top - 48;
 }
 
 function select(index) {
@@ -169,11 +217,17 @@ function select(index) {
   marker.setAttribute("width", section.shape.end - section.shape.start);
   detail.style.setProperty("--category", section.color);
   byId("section-title").textContent = number(index) + " " + section.name;
-  byId("section-label").textContent = section.label ?? "无标签";
+  byId("section-label").textContent = section.label ?? (section.sentence
+    ? "第 " + section.paragraph + " 段 · 全文第 " + section.sentence + " 句" : "无标签");
   byId("section-stats").textContent = section.words + " " + state.draft.countUnit + " · " + section.percentage;
   showBasis(section);
   byId("category").value = section.category;
-  byId("confirm").hidden = section.basis !== "heuristic";
+  byId("confirm").hidden = !["heuristic", "context"].includes(section.basis);
+  byId("reading-tools").hidden = !section.sentence || !!section.label;
+  byId("boundary-reset").hidden = !state.boundaries.size;
+  for (const button of byId("scope").children) {
+    button.setAttribute("aria-pressed", button.dataset.scope === state.scope);
+  }
   byId("revert").hidden = section.basis !== "manual";
   byId("previous").disabled = index === 1;
   byId("following").disabled = index === sections.length;
@@ -206,9 +260,10 @@ function clearError() {
   byId("input-error").hidden = true;
 }
 
-function generate(initial = false) {
+function generate(initial = false, focusAt = null) {
   const {text, title: paperTitle} = state.preview ? samples().unlabelled : state;
-  const paper = analyze(text, {mode, split: state.split, title: paperTitle,
+  const paper = analyze(text, {mode, split: state.split, title: paperTitle, context: false,
+    boundaries: state.boundaries,
     source: state.preview ? "sample_text" : state.source}, profile.categories);
   if (!paper.sections.length) {
     reset("没有可统计的正文", "请在标签后填写正文。");
@@ -224,16 +279,13 @@ function generate(initial = false) {
   for (const [i, section] of paper.sections.entries()) {
     section.shape = layout[i];
     section.percentage = percent(layout[i].share);
-    section.original = section.category;
-    section.originalBasis = section.basis;
     const saved = previous.get(section.index);
     if (saved && saved.label === section.label && saved.text === section.text) {
-      section.category = saved.category;
       state.overrides.set(section.index, saved);
     }
   }
-  state.draft = {...paper, mode, categories: profile.categories};
-  state.index = 1;
+  state.draft = {...paper, direct: paper.sections, mode, categories: profile.categories};
+  state.index = paper.sections.find(s => focusAt != null && s.start <= focusAt && focusAt < s.end)?.index ?? 1;
   render();
   if (!initial) {
     const reader = byId("reader");
@@ -244,13 +296,15 @@ function generate(initial = false) {
 
 function render() {
   const draft = state.draft;
+  draft.sections = annotateSections(draft.direct, state.overrides).map(s => ({...s}));
   const {sections, categories, countUnit} = draft;
   for (const s of sections) {
     const {name, color} = categories[s.category];
     s.name = name;
     s.color = color;
-    s.basis = state.overrides.has(s.index) ? "manual" : s.originalBasis;
+    s.originalBasis ??= s.basis;
     const origin = s.basis === "heuristic" ? " · 自动识别，置信度" + s.confidence
+      : s.basis === "context" ? " · 上下文推断，置信度" + s.confidence
       : s.basis === "manual" ? " · 手动标注" : "";
     s.description = number(s.index) + " " + name + " · " + s.words + " " + countUnit + " · " + s.percentage + origin;
   }
@@ -266,6 +320,14 @@ function render() {
     ? "汉字逐字计数，英文单词与数字各计一字，忽略标点和空白"
     : "英文正文按空白分词";
   byId("count").textContent = sections.length;
+  const granular = sections.some(s => s.sentence && !s.label);
+  byId("unit").textContent = granular ? "项" : profile.unit;
+  byId("row-kind").textContent = granular ? "分区" : profile.heading;
+  const key = [];
+  if (sections.some(s => s.basis === "context")) key.push("浅色为上下文推断");
+  if (state.overrides.size) key.push("下划线为手动标注");
+  byId("strip-key").hidden = !key.length;
+  byId("strip-key").textContent = key.join(" · ");
   byId("demo-tag").hidden = draft.source !== "sample_text";
   byId("empty").hidden = true;
   byId("totals").hidden = byId("result").hidden = byId("audit").hidden = false;
@@ -288,14 +350,13 @@ function render() {
   select(state.index);
   showBaseline();
   showReview();
-  byId("status").textContent = "共 " + size(draft) + "，" + sections.length + " " + profile.unit +
+  byId("status").textContent = "共 " + size(draft) + "，" + sections.length + " " + byId("unit").textContent +
     "，" + draft.suggestions.length + " 条建议。";
 }
 
 function annotate(category, revert = false) {
   if (state.preview) loadExample();
   const section = state.draft.sections[state.index - 1];
-  section.category = category;
   if (revert) state.overrides.delete(state.index);
   else state.overrides.set(state.index, {category, text: section.text, label: section.label});
   render();
@@ -454,8 +515,8 @@ function switchMode(next) {
   split.replaceChildren(new Option(profile.auto, "auto"));
   if (mode === "abstract") {
     split.add(new Option("按标签分段", "labels"));
-    split.add(new Option("按句切分", "sentences"));
   }
+  if (mode !== "paper") split.add(new Option("按句切分", "sentences"));
   split.add(new Option("逐行分区", "lines"));
   split.value = state.split;
   updateHint();
@@ -474,10 +535,11 @@ function switchMode(next) {
 }
 
 function updateHint() {
+  byId("compound").hidden = mode !== "abstract" || state.split !== "auto";
   byId("hint").textContent = state.split === "lines"
     ? "每个非空行单独分区。行首可以写「标签: 正文」。"
     : state.split === "labels" ? "只按原始标签分类，无标签内容保留为未分类。"
-    : state.split === "sentences" ? "按句末标点切分，行首标签适用于该行各句。" : profile.hint;
+    : state.split === "sentences" ? "保留整句，关闭上下文推断。行首标签适用于该行各句。" : profile.hint;
 }
 
 function download(svg) {
@@ -502,6 +564,7 @@ editor.addEventListener("input", event => {
   if (event.target === split || event.target === sampleLanguage) return;
   state.preview = false;
   state.source = "paste";
+  if (state.text !== input.value) state.boundaries.clear();
   state.title = title.value;
   state.text = input.value;
   if (state.draft || input.hasAttribute("aria-invalid")) {
@@ -511,6 +574,8 @@ editor.addEventListener("input", event => {
 });
 split.addEventListener("change", () => {
   state.split = split.value;
+  state.boundaries.clear();
+  state.scope = "clause";
   state.overrides.clear();
   updateHint();
   if (state.preview || state.text.trim()) generate(true);
@@ -525,6 +590,8 @@ byId("clear").addEventListener("click", () => {
 });
 function useSample(sample) {
   state.split = split.value = "auto";
+  state.boundaries.clear();
+  state.scope = "clause";
   updateHint();
   state.overrides.clear();
   loadExample(sample);
@@ -535,6 +602,75 @@ sampleLanguage.addEventListener("change", () => {
 });
 byId("example").addEventListener("click", () => useSample(samples().sample));
 byId("smart-example").addEventListener("click", () => useSample(samples().unlabelled));
+byId("compound").addEventListener("click", () => useSample(sampleLanguage.value === "zh" ? {
+  title: "睡眠质量与学习效率",
+  text: "为探讨睡眠质量对学习效率的影响，本研究采用问卷调查法，对来自三所学校的300名学生进行调查。结果显示，睡眠质量与学习效率呈显著正相关，其中高中生群体的相关性更强。因此，改善睡眠质量可能有助于提高学习效率。",
+} : {
+  title: "Practice and recall",
+  text: "To assess the effect of practice on recall, we recruited 120 students. We used a recall test. Scores increased by 12%, whereas the other group showed little change. These findings suggest that practice may help students recall images.",
+}));
+
+byId("scope").addEventListener("click", event => {
+  if (!event.target.dataset.scope) return;
+  state.scope = event.target.dataset.scope;
+  select(state.index);
+});
+
+const cutText = byId("cut-text");
+const boundary = byId("boundary");
+function pendingCut() {
+  if (!boundary.open || cutText.selectionStart !== cutText.selectionEnd) return null;
+  return splitPoint(state.draft.sections[state.index - 1], cutText.selectionStart, state.draft.countUnit);
+}
+function updateCut() {
+  if (!boundary.open) return;
+  const valid = pendingCut() != null;
+  byId("cut").disabled = !valid;
+  byId("cut-hint").textContent = valid ? "将在光标位置拆成两个分区。" : "请在两个有效字词之间单击，保留完整的单词和数字。";
+}
+byId("boundary-edit").addEventListener("click", () => {
+  if (state.preview) loadExample();
+  const {sections} = state.draft;
+  const selected = sections[state.index - 1], next = sections[state.index];
+  cutText.value = selected.text;
+  byId("join").hidden = byId("next-text").hidden = !canMerge(selected, next);
+  byId("next-text").textContent = canMerge(selected, next) ? "下一项　" + next.text : "";
+  boundary.showModal();
+  cutText.focus();
+  cutText.setSelectionRange(0, 0);
+  updateCut();
+});
+for (const event of ["selectionchange", "click", "keyup", "select"]) cutText.addEventListener(event, updateCut);
+boundary.addEventListener("close", () => {
+  cutText.value = "";
+  byId("next-text").textContent = "";
+});
+function changeBoundary(point, add) {
+  const {sections} = state.draft;
+  if (boundary.open) boundary.close();
+  if (point == null) state.boundaries.clear();
+  else state.boundaries.set(point, add);
+  // Only this operation renumbers unchanged annotations. Edits to the actual
+  // manuscript still require a matching index, label and text.
+  const saved = new Map(sections.filter(s => s.basis === "manual").map(s => [s.start, state.overrides.get(s.index)]));
+  const at = sections[state.index - 1].start;
+  state.overrides.clear();
+  generate(true, at);
+  for (const s of state.draft.sections) {
+    const entry = saved.get(s.start);
+    if (entry?.text === s.text && entry.label === s.label) state.overrides.set(s.index, entry);
+  }
+  if (state.overrides.size) render();
+}
+byId("cut").addEventListener("click", () => {
+  const point = pendingCut();
+  if (point != null) changeBoundary(point, true);
+});
+byId("join").addEventListener("click", () => {
+  const {sections} = state.draft;
+  if (canMerge(sections[state.index - 1], sections[state.index])) changeBoundary(sections[state.index].start, false);
+});
+byId("boundary-reset").addEventListener("click", () => changeBoundary(null));
 
 rows.addEventListener("change", event => select(Number(event.target.value)));
 rows.addEventListener("click", event => {
@@ -559,8 +695,8 @@ byId("pin").addEventListener("click", () => {
   const {title, word_count, countUnit, totals, sections, categories} = state.draft;
   // Keep only statistics and the title for comparison, never a copy of the old body.
   state.baseline = {mode, title, word_count, countUnit, totals, categories,
-    sections: sections.map(({index, shape, words, name, color, category, percentage, description, basis, confidence}) =>
-      ({index, shape, words, name, color, category, percentage, description, basis, confidence}))};
+    sections: sections.map(({index, shape, words, name, color, category, percentage, description, basis, confidence, sentence, paragraph, label}) =>
+      ({index, shape, words, name, color, category, percentage, description, basis, confidence, sentence, paragraph, hasLabel: !!label}))};
   showBaseline();
   showReview();
   byId("status").textContent = "已暂存初稿。修改正文并重新审核即可对比。";

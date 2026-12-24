@@ -36,7 +36,7 @@ export const modes = {
       title: "Hints and image recall",
       text: "Little is known about the effect of hints on image review. We aimed to assess whether hints improve recall. We recruited 120 students. Accuracy increased by 12%. These findings suggest that hints may help students remember details.",
     },
-    hint: "有标签时按标签分段，无标签时逐句识别。",
+    hint: "优先保留标签。无标签时按句内功能分区，参考同段上下文。",
     zh: chineseSamples("图像提示对记忆的影响", ["背景", "目的", "方法", "结果", "结论"], [
       "图像提示对记忆的影响尚不明确。", "本研究旨在评估提示对图像记忆的影响。",
       "我们将120名学生随机分为两组。", "结果显示，提示组的正确率提高了12%。",
@@ -93,7 +93,7 @@ In conclusion, hints may support image review.`,
     placeholder: "粘贴中文或英文论文正文…\n\n一、引言\n…\n\n二、研究方法\n…\n\n三、研究结果\n…",
   },
   paragraph: {
-    name: "段落", unit: "句", auto: "按句切分", heading: "句子",
+    name: "段落", unit: "句", auto: "自动分区", heading: "句子",
     categories: {
       TOPIC: {name: "主题句", color: "#3777C4", aliases: ["TOPIC SENTENCE"]},
       CLAIM: {name: "论点", color: "#8455B5", aliases: ["ARGUMENT"]},
@@ -115,7 +115,7 @@ SUMMARY: Feedback could therefore guide review.`,
       title: "How hints support recall",
       text: "This paragraph focuses on the role of hints in learning. We argue that hints improve recall. For example, scores rose by 20%. This suggests that cues help retrieval. In summary, hints support recall.",
     },
-    hint: "逐句识别写作功能。若切分不准，可改用「逐行分区」。",
+    hint: "根据句式、连接词和同段上下文识别写作功能，可手动调整分界。",
     zh: chineseSamples("即时反馈与纠错", ["主题句", "论点", "证据", "解释", "总结"], [
       "本段主要讨论反馈的作用。", "我们认为，及时反馈能帮助学生发现错误。",
       "例如，提示组的纠错率提高了15%。", "这说明提示能引导学生重新检查答案。",

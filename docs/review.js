@@ -13,6 +13,18 @@ export function summarize(sections) {
   return Array.from(groups.values(), group => ({...group, share: group.words / total}));
 }
 
+// Only automatic sentence/clause splits can continue the previous unit. Keep
+// explicit headings and author-chosen line boundaries distinct.
+function unlabelledUnit(section) {
+  return section?.sentence != null && section.paragraph != null &&
+    !section.label && !section.hasLabel && section.basis !== "Label";
+}
+
+export function continues(previous, section) {
+  return unlabelledUnit(previous) && unlabelledUnit(section) &&
+    previous.paragraph === section.paragraph && previous.category === section.category;
+}
+
 // These are prompts for checking labels and transitions, not required formats.
 const methodResult = ["METHODS", "RESULTS", "对照方法与结果", "结果中报告的指标，在方法里能找到对应的测量方式吗？"];
 const rules = {
@@ -59,7 +71,10 @@ export function review(mode, sections, categories, targets = {}, countUnit = "�
   const rule = rules[mode];
   const byCategory = new Map(groups.map(group => [group.category, group]));
   const name = key => categories[key].name;
-  const position = index => `第 ${String(index).padStart(2, "0")} ${rule.unit}`;
+  const position = index => {
+    const unit = sections[index - 1].sentence == null ? rule.unit : "项";
+    return `第 ${String(index).padStart(2, "0")} ${unit}`;
+  };
   const notes = [];
   const add = (title, message, indices, kind = "check") => {
     notes.push({title, message, indices, kind});
@@ -69,7 +84,10 @@ export function review(mode, sections, categories, targets = {}, countUnit = "�
   if (unknown) {
     const {indices} = unknown;
     const where = indices.length === 1 ? position(indices[0]) : `共有 ${indices.length} 处`;
-    add("先核对未分类内容", `${where}尚未分类。请对照原文手动标注，再核对结构和占比。`, indices);
+    const conflicts = sections.filter(s =>
+      s.category === "UNASSIGNED" && s.basis !== "manual" && s.reason === "conflict").length;
+    const detail = conflicts ? `其中 ${conflicts} 处存在多类线索冲突。` : "";
+    add("先核对未分类内容", `${where}尚未分类。${detail}请对照原文手动标注，再核对结构和占比。`, indices);
     if (groups.length === 1) return notes;
   }
 
@@ -77,6 +95,13 @@ export function review(mode, sections, categories, targets = {}, countUnit = "�
   if (uncertain.length) {
     add("核对低置信度分类", "有 " + uncertain.length + " 处自动分类的线索较弱或存在其他可能。请对照原文确认或修改分类。",
       uncertain.map(s => s.index));
+  }
+  const inferred = sections.filter(s => s.basis === "context");
+  if (inferred.length) {
+    const low = inferred.filter(s => s.confidence === "低").length;
+    const detail = low ? `其中 ${low} 处为低置信度。` : "";
+    add("核对上下文推断", `有 ${inferred.length} 处根据相邻内容推断分类。${detail}请结合前后文确认或修改分类。`,
+      inferred.map(s => s.index));
   }
 
   const total = groups.reduce((sum, group) => sum + group.words, 0);
@@ -118,13 +143,16 @@ export function review(mode, sections, categories, targets = {}, countUnit = "�
     add("核对叙述顺序", fact + rule.sequence, [a, b]);
   }
 
+  // Count runs for this check only. Totals, targets and navigation keep every index.
+  const startsRun = index => !continues(sections[index - 2], sections[index - 1]);
   const repeated = groups.find(({category, indices}) =>
-    !["UNASSIGNED", "OTHER"].includes(category) && indices.length > 1);
+    !["UNASSIGNED", "OTHER"].includes(category) && indices.some((index, i) => i > 0 && startsRun(index)));
   if (repeated) {
     const {category, indices} = repeated;
+    const starts = indices.filter(startsRun);
     const spread = indices.at(-1) - indices[0] + 1 > indices.length;
-    const fact = `从${position(indices[0])}到${position(indices.at(-1))}，共标出 ${indices.length} 次。`;
-    add(`${name(category)}${spread ? "分散出现" : "连续出现"}`, fact + rule.repeated, indices, "tip");
+    const fact = `从${position(starts[0])}到${position(starts.at(-1))}，共标出 ${starts.length} 次。`;
+    add(`${name(category)}${spread ? "分散出现" : "连续出现"}`, fact + rule.repeated, starts, "tip");
   }
 
   for (const [left, right, title, question] of [rule.pair, rule.fallback]) {

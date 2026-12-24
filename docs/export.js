@@ -1,3 +1,5 @@
+import {continues} from "./review.js";
+
 // The exported files deliberately omit labels, manuscript text and UI state.
 const modes = {abstract: "摘要", paper: "全文", paragraph: "段落"};
 const units = {abstract: "段", paper: "部分", paragraph: "句"};
@@ -6,10 +8,25 @@ const decimal = n => n.toFixed(1).replace(/\.0$/, "");
 const percent = share => decimal(share * 100) + "%";
 const unit = draft => draft.countUnit === "字" ? "字" : "词";
 const measure = (draft, amount) => amount + " " + unit(draft);
-const count = draft => measure(draft, draft.word_count) + " · " + draft.sections.length + " " + units[draft.mode];
-const positions = (indices, mode) => indices?.length ? "第 " + indices.map(number).join("、") + " " + units[mode] : "";
+const partUnit = draft => draft.sections.some(s => s.sentence && !s.label && !s.hasLabel) ? "项" : units[draft.mode];
+const count = draft => measure(draft, draft.word_count) + " · " + draft.sections.length + " " + partUnit(draft);
+const positions = (indices, draft) => indices?.length ? "第 " + indices.map(number).join("、") + " " + partUnit(draft) : "";
 const metric = (draft, section) => measure(draft, section.words) + " · " + section.percentage;
 const mixedNotice = "初稿和当前稿的计量单位不同，仅比较占比。";
+const sources = {
+  Label: "原始标签", heuristic: "自动识别", context: "上下文推断",
+  manual: "手动标注", unassigned: "未分类",
+};
+
+function attribution(section) {
+  const {basis, confidence} = section;
+  const source = sources[basis] ?? "";
+  if (basis !== "heuristic" && basis !== "context") return source;
+  const level = ["高", "中", "低"].includes(confidence) ? " · 置信度" + confidence : "";
+  // The explanation may mention the manuscript. Only export numeric references.
+  const refs = basis === "context" && section.context?.indices?.filter(Number.isInteger);
+  return source + level + (refs?.length ? "（参考第 " + refs.map(number).join("、") + " 项）" : "");
+}
 
 function targetRange({min, max}) {
   if (min == null && max == null) return "";
@@ -26,13 +43,12 @@ function breakdown(draft, label) {
   for (const total of draft.totals) {
     if (total.words) lines.push([
       total.name ?? draft.categories[total.category].name, measure(draft, total.words),
-      percent(total.share), positions(total.indices, draft.mode),
+      percent(total.share), positions(total.indices, draft),
     ].join("  "));
   }
   lines.push("", "逐项明细");
   for (const section of draft.sections) {
-    const source = {Label: "原始标签", manual: "手动标注", unassigned: "未分类",
-      heuristic: "自动识别 · 置信度" + section.confidence}[section.basis];
+    const source = attribution(section);
     lines.push(number(section.index) + "  " + section.name + "  " + metric(draft, section) + (source ? "  " + source : ""));
   }
   return lines;
@@ -75,7 +91,7 @@ export function buildReport(current, baseline = null) {
   lines.push(...(targets.length ? targets : ["未设置"]), "", "结构建议");
   if (!current.suggestions.length) lines.push("当前规则未发现需要提示的项目。");
   for (const suggestion of current.suggestions) {
-    const where = positions(suggestion.indices, current.mode);
+    const where = positions(suggestion.indices, current);
     lines.push("• " + suggestion.title + (where ? "（" + where + "）" : ""), "  " + suggestion.message);
   }
   if (baseline) lines.push("", ...comparison(current, baseline), "", ...breakdown(baseline, "初稿"));
@@ -152,9 +168,16 @@ function drawDraft(svg, draft, label, y) {
     const width = end - start;
     const fill = safeColor(section.color);
     const name = number(section.index) + "  " + section.name;
-    const rect = add(strip, "rect", {class: "segment", x: start, y: 0, width, height: 38, fill});
-    add(rect, "title", {}, name + "  " + metric(draft, section));
-    if (i) {
+    const opacity = section.basis === "context" ? 0.55 : 1;
+    const rect = add(strip, "rect", {
+      class: "segment", "data-index": section.index, x: start, y: 0,
+      width, height: 38, fill, "fill-opacity": opacity,
+    });
+    add(rect, "title", {}, [name, metric(draft, section), attribution(section)].filter(Boolean).join("  "));
+    if (section.basis === "manual") {
+      add(strip, "line", {class: "manual", x1: start, x2: end, y1: 43, y2: 43, stroke: ink, "stroke-width": 3});
+    }
+    if (i && !continues(draft.sections[i - 1], section)) {
       add(strip, "line", {
         x1: start, x2: start, y1: 0, y2: 38, stroke: "white",
         "stroke-width": Math.min(2, width / 4, previousWidth / 4),
@@ -162,8 +185,9 @@ function drawDraft(svg, draft, label, y) {
     }
     previousWidth = width;
     const x = (i % 4) * 250, top = Math.floor(i / 4) * 66;
-    add(legend, "rect", {x, y: top, width: 5, height: 44, rx: 2, fill});
-    text(legend, x + 17, top + 16, name, 17, ink, 700);
+    add(legend, "rect", {x, y: top, width: 5, height: 44, rx: 2, fill, "fill-opacity": opacity});
+    const origin = sources[section.basis];
+    text(legend, x + 17, top + 16, origin && origin !== section.name ? name + " · " + origin : name, 17, ink, 700);
     text(legend, x + 17, top + 41, metric(draft, section), 16, muted);
   }
   return y + offset + 64 + Math.ceil(draft.sections.length / 4) * 66;

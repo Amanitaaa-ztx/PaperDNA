@@ -109,6 +109,59 @@ def test_adjacent_repetitions_and_missing_labels_are_grouped(run):
     assert "连续" in repeated["title"] and repeated["indices"] == [1, 2, 3]
 
 
+@pytest.mark.parametrize(("mode", "role"), [("abstract", "METHODS"), ("paragraph", "EVIDENCE")])
+def test_adjacent_inferred_units_form_one_run_but_keep_all_positions(run, mode, role):
+    sections = units(role, role, role)
+    for section, sentence in zip(sections, [1, 1, 2]):
+        section.update(sentence=sentence, paragraph=1, confidence="高", basis="heuristic")
+    sections[1].update(basis="context", confidence="中", context={"indices": [1, 3], "reason": "私有正文"})
+    summary, notes = run(sections, mode, **{role: {"max": 75}})
+    assert summary == [{"category": role, "words": 3, "share": 1, "indices": [1, 2, 3]}]
+    assert not any("出现" in n["title"] for n in notes)
+    assert notes[0]["indices"] == [2] and "上下文" in notes[0]["title"]
+    assert notes[1]["indices"] == [1, 2, 3] and "高于目标" in notes[1]["title"]
+    assert "私有正文" not in str(notes)
+
+    # Confirming an item keeps its category but should clear the context reminder.
+    sections[1]["basis"] = "manual"
+    _, confirmed = run(sections, mode)
+    assert not any("上下文" in n["title"] or "出现" in n["title"] for n in confirmed)
+    sections[1]["category"] = "OTHER"
+    _, changed = run(sections, mode)
+    assert any("分散" in n["title"] and n["indices"] == [1, 3] for n in changed)
+
+
+def test_review_does_not_join_separate_paragraphs_or_explicit_labels(run):
+    a, b, c = units("METHODS", "METHODS", "METHODS")
+    a.update(basis="heuristic", sentence=1, paragraph=1)
+    b.update(basis="context", confidence="中", sentence=2, paragraph=1)
+    c.update(basis="heuristic", sentence=3, paragraph=2)
+    for end in [c, {**c, "paragraph": 1, "basis": "Label", "label": "方法"}]:
+        _, notes = run([a, b, end])
+        repeated, = [n for n in notes if "连续" in n["title"]]
+        assert repeated["indices"] == [1, 3]
+        assert "2 次" in repeated["message"]
+
+
+def test_conflict_context_and_weak_cues_prompt_once_until_manually_resolved(run):
+    a, b, c = units("UNASSIGNED", "METHODS", "RESULTS")
+    a.update(reason="conflict", basis="unassigned", text="私有正文")
+    b.update(basis="heuristic", confidence="低", candidates=["私有正文"])
+    c.update(basis="context", confidence="低", context={"indices": [2], "reason": "私有正文"})
+    _, notes = run([a, b, c])
+    assert "冲突" in notes[0]["message"] and notes[0]["indices"] == [1]
+    assert "低置信度" in notes[1]["title"] and notes[1]["indices"] == [2]
+    assert "上下文推断" in notes[2]["title"] and notes[2]["indices"] == [3]
+    assert "低置信度" in notes[2]["message"]
+    assert "私有正文" not in str(notes)
+    a["category"] = "OBJECTIVE"
+    for section in [a, b, c]:
+        section["basis"] = "manual"
+    _, confirmed = run([a, b, c])
+    for prompt in ["未分类", "上下文推断", "低置信度", "冲突"]:
+        assert prompt not in str(confirmed)
+
+
 def test_short_comparison_example_still_has_a_locatable_suggestion(run):
     sample = (ROOT / "examples" / "comparison.txt").read_text(encoding="utf-8")
     _, notes = run(parse_text(sample)["sections"])

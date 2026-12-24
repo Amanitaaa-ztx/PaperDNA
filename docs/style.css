@@ -95,6 +95,21 @@ textarea { line-height: 1.75; min-height: 216px; flex-grow: 1; resize: vertical;
 #strip .segment { cursor: pointer }
 #strip .segment:hover { filter: brightness(1.08) }
 #strip .selection, #strip line { pointer-events: none }
+#strip-key, #cut-hint { font-size: 13px; color: var(--muted); margin-top: 4px }
+#reading-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px }
+#reading-tools button, #compound { color: var(--green); font-size: 13px }
+#compound { margin-top: 6px; align-self: start; text-decoration: underline; text-underline-offset: 3px }
+#scope { display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: #eff3ef; margin-right: auto }
+#scope button { padding: 3px 10px; border-radius: 6px }
+#scope button[aria-pressed=true] { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px #14312222 }
+#body .nearby { cursor: pointer; color: var(--muted); border-bottom: 2px solid var(--tint) }
+#body .nearby:hover { color: var(--ink); background: #e7eee9 }
+#body .current { background: color-mix(in srgb, var(--category) 9%, white); border-bottom: 2px solid var(--category) }
+#boundary label { display: block; margin: 16px 0 6px; font-size: 14px }
+#cut-text { min-height: 108px; width: 100%; caret-color: var(--green); cursor: text; font-size: 17px }
+#next-text { font-size: 14px; overflow-wrap: anywhere; max-height: 95px; overflow: auto }
+#cut { background: var(--green); color: white; padding: 7px 16px; border-radius: 7px }
+#join { color: var(--green) }
 .table-wrap { overflow-y: auto; margin-block: 10px 14px; max-height: 247px; scrollbar-width: thin }
 table { width: 100%; border-spacing: 0; table-layout: fixed; font-size: 15px; font-variant-numeric: tabular-nums }
 thead { position: sticky; top: 0; z-index: 1; background: white; color: var(--muted); font-size: 13px }
@@ -123,6 +138,7 @@ tbody label { display: inline-flex; align-items: center; gap: 11px; cursor: poin
 .source { font-size: 13px; color: var(--muted) }
 .basis-head { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px }
 #basis p { margin-top: 4px }
+#basis .references button { font: 13px var(--mono); color: var(--green); padding: 3px 6px; border-radius: 4px; margin-left: 3px; background: #e3eee8 }
 #body mark { color: inherit; background: color-mix(in srgb, var(--category) 16%, white); border-bottom: 1px solid var(--category) }
 .edited, .confidence { font: 600 12px/1.55 "Segoe UI", sans-serif; color: #075c4c; display: inline-block; padding: 1px 6px; background: #e1f0e9; border-radius: 4px }
 .confidence[data-level=中] { color: #235985; background: #e5eff9 }

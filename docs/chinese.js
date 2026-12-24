@@ -38,7 +38,7 @@ export function* labelledLines(text, ranges, labels, mode, manual) {
   }
 }
 
-function characterCount(text) {
+export function characterCount(text) {
   const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
   const rest = text.replace(/\p{Script=Han}/gu, " ");
   // Keep decimals and terms such as AI-assisted, BERT and GPT-4 together.
